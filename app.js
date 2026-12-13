@@ -129,6 +129,133 @@ function investorMonogram(name) {
 }
 
 let state;
+
+/* Единый облачный денежный баланс. Локальная игра остаётся доступной офлайн,
+   но после входа Supabase становится источником истины для cash. */
+const walletSync = {
+  db: null, userId: null, ready: false, suppress: false,
+  pending: 0, timer: null, inflight: null, lastCloudCash: null
+};
+function installBalanceObserver() {
+  if (!state || Object.getOwnPropertyDescriptor(state, 'balance')?.get) return;
+  let current = Number(state.balance) || 0;
+  Object.defineProperty(state, 'balance', {
+    configurable: true, enumerable: true,
+    get() { return current; },
+    set(next) {
+      const value = Number(next);
+      const normalized = Number.isFinite(value) ? value : 0;
+      const delta = normalized - current;
+      current = normalized;
+      if (!walletSync.suppress && walletSync.ready && Math.abs(delta) > 1e-9) {
+        walletSync.pending += delta;
+        scheduleWalletSync();
+      }
+    }
+  });
+}
+function scheduleWalletSync(delay = 1400) {
+  if (!walletSync.ready) return;
+  clearTimeout(walletSync.timer);
+  walletSync.timer = setTimeout(() => flushWalletSync(), delay);
+}
+function setBalanceFromCloud(value) {
+  const cash = Math.max(0, Number(value) || 0);
+  walletSync.lastCloudCash = cash;
+  walletSync.suppress = true;
+  walletSync.pending = 0;
+  if (state) {
+    state.balance = cash;
+    renderHeader();
+    if (typeof renderTradePanel === 'function') renderTradePanel();
+    if (typeof renderMarketMetrics === 'function') renderMarketMetrics();
+  }
+  walletSync.suppress = false;
+}
+async function flushWalletSync() {
+  if (!walletSync.ready || !walletSync.db || !walletSync.userId) return false;
+  if (walletSync.inflight) return walletSync.inflight;
+  if (Math.abs(walletSync.pending) < 1e-8) return true;
+  const delta = walletSync.pending;
+  walletSync.pending = 0;
+  walletSync.inflight = (async () => {
+    try {
+      const result = await walletSync.db.rpc('aurum_adjust_wallet', {
+        p_delta: Number(delta.toFixed(10)),
+        p_reason: 'game_balance_change',
+        p_request_id: crypto.randomUUID()
+      });
+      if (result.error) throw result.error;
+      const cloudCash = Number(result.data && result.data.cash);
+      walletSync.lastCloudCash = Number.isFinite(cloudCash) ? cloudCash : walletSync.lastCloudCash;
+      // Preserve game income/spending accrued while the request was in flight.
+      const pending = walletSync.pending;
+      if (Number.isFinite(cloudCash)) setBalanceFromCloud(cloudCash + pending);
+      return true;
+    } catch (error) {
+      const message = String(error && error.message || error);
+      if (/недостаточно средств|insufficient funds/i.test(message)) {
+        walletSync.pending = 0;
+        try {
+          const current = await walletSync.db.rpc('aurum_get_wallet');
+          if (!current.error) setBalanceFromCloud(current.data.cash);
+        } catch (_) {}
+        toast('Баланс обновлён', 'Доступные средства изменились на другом устройстве. Показан баланс сервера.', 'info', 'cash');
+        return false;
+      }
+      walletSync.pending += delta;
+      console.warn('AURUM cloud balance sync:', message);
+      scheduleWalletSync(4000);
+      return false;
+    } finally {
+      walletSync.inflight = null;
+      if (Math.abs(walletSync.pending) >= 1e-8) scheduleWalletSync(250);
+    }
+  })();
+  return walletSync.inflight;
+}
+async function connectCloudWallet(detail) {
+  const community = window.AurumCommunity;
+  const user = detail && detail.user || (community && community.getUser && community.getUser());
+  if (!user || !community || !community.db) {
+    walletSync.ready = false;
+    walletSync.userId = null;
+    walletSync.pending = 0;
+    return;
+  }
+  if (walletSync.userId && walletSync.userId !== user.id) {
+    await flushWalletSync();
+    walletSync.pending = 0;
+  }
+  walletSync.db = community.db;
+  walletSync.userId = user.id;
+  walletSync.ready = false;
+  try {
+    const result = await walletSync.db.rpc('aurum_get_wallet', {
+      p_initial_cash: Math.max(0, Math.min(Number(state.balance) || 0, 1000000000000))
+    });
+    if (result.error) throw result.error;
+    setBalanceFromCloud(result.data.cash);
+    walletSync.ready = true;
+    const status = document.getElementById('saveStatus');
+    if (status) status.textContent = 'облачный баланс синхронизирован';
+    window.dispatchEvent(new CustomEvent('aurum-wallet-ready', { detail: { cash: Number(result.data.cash) } }));
+  } catch (error) {
+    walletSync.ready = false;
+    console.warn('AURUM wallet connection:', error.message || error);
+    toast('Облачный баланс недоступен', 'Игра продолжает работать с локальным сохранением. Проверьте соединение и войдите снова.', 'error', 'warn');
+  }
+}
+window.AurumGameBridge = {
+  setRemoteBalance: setBalanceFromCloud,
+  flushBalanceSync: flushWalletSync,
+  getBalance: () => Number(state && state.balance || 0),
+  isCloudReady: () => walletSync.ready
+};
+window.addEventListener('aurum-auth-change', event => {
+  connectCloudWallet(event.detail || {});
+});
+
 const charts = { main: null, own: null, sparks: {} };
 const ui = { coinGlyph: 'coin', coinColor: COLORS[0] };
 
@@ -1837,6 +1964,7 @@ function resetProgress() {
   if (charts.own) { charts.own.destroy(); charts.own = null; }
   Object.keys(charts.sparks).forEach(k => { charts.sparks[k].destroy(); delete charts.sparks[k]; });
   state = createInitialState();
+  installBalanceObserver();
   ensureOffers(false);
   ui.coinGlyph = GLYPH_CHOICES[0];
   ui.coinColor = COLORS[0];
@@ -1965,8 +2093,8 @@ function bindEvents() {
       selectCoin(e.target.dataset.coin);
     }
   });
-  window.addEventListener('beforeunload', () => saveGame(true));
-  document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(true); });
+  window.addEventListener('beforeunload', () => { saveGame(true); flushWalletSync(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { saveGame(true); flushWalletSync(); } });
 }
 function syncHeaderHeight() {
   const header = document.querySelector('.app-header');
@@ -1976,6 +2104,7 @@ function startGame() {
   let hadSave = false;
   try { hadSave = !!localStorage.getItem(SAVE_KEY); } catch (err) { hadSave = false; }
   state = loadGame();
+  installBalanceObserver();
   ensureOffers(false);
   if (!Number.isFinite(state.offersRefresh)) state.offersRefresh = 120;
   state._levelIdx = levelInfo().idx;
