@@ -155,9 +155,12 @@ function installBalanceObserver() {
   });
 }
 function scheduleWalletSync(delay = 1400) {
-  if (!walletSync.ready) return;
-  clearTimeout(walletSync.timer);
-  walletSync.timer = setTimeout(() => flushWalletSync(), delay);
+  if (!walletSync.ready || walletSync.timer) return;
+  // Throttle rather than debounce: passive income changes the balance every second.
+  walletSync.timer = setTimeout(() => {
+    walletSync.timer = null;
+    flushWalletSync();
+  }, delay);
 }
 function setBalanceFromCloud(value, preservePending = true) {
   const cash = Math.max(0, Number(value) || 0);
@@ -222,8 +225,12 @@ async function connectCloudWallet(detail) {
     walletSync.ready = false;
     walletSync.userId = null;
     walletSync.pending = 0;
+    clearTimeout(walletSync.timer);
+    walletSync.timer = null;
     return;
   }
+  // Token refreshes and INITIAL_SESSION callbacks must not reset a live sync queue.
+  if (walletSync.userId === user.id && walletSync.ready) return;
   if (walletSync.userId && walletSync.userId !== user.id) {
     await flushWalletSync();
     walletSync.pending = 0;
