@@ -245,8 +245,14 @@ async function connectCloudWallet(detail) {
   // Token refreshes and INITIAL_SESSION callbacks must not reset a live sync queue.
   if (walletSync.userId === user.id && walletSync.ready) return;
   if (walletSync.userId && walletSync.userId !== user.id) {
-    await flushWalletSync();
+    const synced = await flushWalletSync();
+    if (!synced) {
+      toast('Смена аккаунта приостановлена', 'Сначала синхронизируйте баланс предыдущего аккаунта.', 'error', 'warn');
+      return;
+    }
     walletSync.pending = 0;
+    walletSync.retryDelta = null;
+    walletSync.retryId = null;
   }
   walletSync.db = community.db;
   walletSync.userId = user.id;
