@@ -72,7 +72,15 @@
   function account() {
     if (!user) return authDialog('register');
     modal('<div class="modal-icon">◉</div><h3 id="modalTitle">Аккаунт AURUM</h3><p>Вы вошли как <strong class="gold">'+esc(profile && profile.username)+'</strong>.</p><div class="info-note">Ваши монеты публикуются в общем каталоге и видны всем игрокам.</div><div class="modal-actions"><button class="btn btn-ghost" id="aurumSignOut" type="button">Выйти</button><button class="btn btn-gold" id="aurumAccountClose" type="button">Закрыть</button></div>');
-    $('aurumSignOut').onclick = async () => { const r = await db.auth.signOut(); if (r.error) notify('Ошибка выхода',r.error.message,'error'); else { close(); notify('Вы вышли','Сессия завершена.','success'); } };
+    $('aurumSignOut').onclick = async () => {
+      if(window.AurumGameBridge && window.AurumGameBridge.flushBalanceSync){
+        const synced=await window.AurumGameBridge.flushBalanceSync();
+        if(!synced){notify('Баланс ещё синхронизируется','Повторите выход после восстановления соединения.','error');return;}
+      }
+      const r = await db.auth.signOut();
+      if (r.error) notify('Ошибка выхода',r.error.message,'error');
+      else { close(); notify('Вы вышли','Сессия завершена.','success'); }
+    };
     $('aurumAccountClose').onclick = close;
   }
 
