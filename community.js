@@ -93,7 +93,7 @@
         result = await db.auth.signUp({ email:emailFor(name), password, options:{ data:{ username:name } } });
         if (result.error) throw result.error;
         if (!result.data.session) {
-          authDialog('login','Аккаунт создан, но Supabase требует подтверждение email. Выключите Confirm email в Auth → Providers → Email и зарегистрируйтесь снова.');
+          authDialog('register','Supabase сейчас требует подтверждение email. Сначала выключите Auth → Providers → Email → Confirm email. Если эта попытка уже создала неподтверждённого пользователя, удалите его в Auth → Users и затем зарегистрируйтесь снова.');
           return;
         }
         user = result.data.user;
