@@ -114,7 +114,7 @@
 
   function createCoinDialog() {
     if (!user) return authDialog('register','Чтобы публиковать монеты, сначала создайте аккаунт или войдите.');
-    modal('<div class="modal-icon">✦</div><h3 id="modalTitle">Новая монета</h3><p>Монета сразу появится в общем каталоге AURUM.</p><form id="aurumCoinForm" autocomplete="off">'+
+    modal('<div class="modal-icon">✦</div><h3 id="modalTitle">Новая монета</h3><p>Монета сразу появится в общем каталоге AURUM. Создатель получает 1 000 000 стартовых монет для продажи на общем рынке.</p><form id="aurumCoinForm" autocomplete="off">'+
       '<div style="margin:14px 0"><label class="form-label" for="aurumCoinName">Название</label><input class="text-input" id="aurumCoinName" minlength="2" maxlength="32" placeholder="Aurum Gold" required></div>'+
       '<div style="margin:14px 0"><label class="form-label" for="aurumCoinTicker">Тикер (3–5 символов)</label><input class="text-input" id="aurumCoinTicker" minlength="3" maxlength="5" pattern="[A-Za-z0-9]{3,5}" placeholder="AUR" style="text-transform:uppercase" required></div>'+
       '<div style="margin:14px 0"><label class="form-label" for="aurumCoinGlyph">Знак</label><select class="text-input" id="aurumCoinGlyph">'+Object.keys(GLYPHS).map(k=>'<option value="'+k+'">'+GLYPHS[k]+' '+k+'</option>').join('')+'</select></div>'+
