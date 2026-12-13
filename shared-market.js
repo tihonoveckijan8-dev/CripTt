@@ -78,7 +78,7 @@
     section.appendChild(wrap);
     wrap.addEventListener('click',onClick);
     $('aurumSmOrderForm').addEventListener('submit',submitOrder);
-    $('aurumSmCoin').addEventListener('change',()=>{selectedCoinId=$('aurumSmCoin').value;syncPrice();refreshData();});
+    $('aurumSmCoin').addEventListener('change',()=>{selectedCoinId=$('aurumSmCoin').value;syncPrice(true);refreshData();});
     ['aurumSmPrice','aurumSmQty'].forEach(id=>$(id).addEventListener('input',updateEstimate));
     renderSide();
   }
@@ -94,9 +94,9 @@
     if(c){$('aurumSmBookCoin').textContent='· '+c.ticker;$('aurumSmLastPrice').textContent=price(c.price);}
     syncPrice();
   }
-  function syncPrice(){
+  function syncPrice(force){
     const c=selectedCoin(); if(!c)return;
-    if(!$('aurumSmPrice').value || Number($('aurumSmPrice').value)<=0)$('aurumSmPrice').value=Number(c.price).toPrecision(7).replace(/0+$/,'').replace(/\.$/,'');
+    if(force || !$('aurumSmPrice').value || Number($('aurumSmPrice').value)<=0)$('aurumSmPrice').value=Number(c.price).toPrecision(7).replace(/0+$/,'').replace(/\.$/,'');
     $('aurumSmBookCoin').textContent='· '+c.ticker;
     $('aurumSmLastPrice').textContent=price(c.price);
     updateEstimate();
@@ -115,7 +115,7 @@
   function updateEstimate(){
     const p=Number($('aurumSmPrice')&&$('aurumSmPrice').value),q=Number($('aurumSmQty')&&$('aurumSmQty').value);
     $('aurumSmEstimate').textContent=p>0&&q>0?money(p*q):'—';
-    $('aurumSmHint').textContent=side==='buy'?'При покупке резервируется цена заявки + 0,1% комиссии продавца.':'Для продажи резервируется указанное количество монет. Комиссия продавца — 0,1%.';
+    $('aurumSmHint').textContent=side==='buy'?'При покупке резервируется сумма по лимитной цене. Комиссия 0,1% удерживается с продавца.':'Для продажи резервируется указанное количество монет. Комиссия продавца — 0,1%.';
   }
   async function refreshData(){
     if(!db || !$('aurumSharedMarket'))return;
@@ -235,7 +235,7 @@
     if(tradeCoin){
       selectedCoinId=tradeCoin.dataset.sharedTrade;
       $('aurumSmCoin').value=selectedCoinId;
-      syncPrice();refreshData();
+      syncPrice(true);refreshData();
       $('aurumSharedMarket').scrollIntoView({behavior:'smooth',block:'center'});
     }
   }
