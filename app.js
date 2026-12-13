@@ -134,7 +134,8 @@ let state;
    но после входа Supabase становится источником истины для cash. */
 const walletSync = {
   db: null, userId: null, ready: false, suppress: false,
-  pending: 0, timer: null, inflight: null, lastCloudCash: null
+  pending: 0, retryDelta: null, retryId: null,
+  timer: null, inflight: null, lastCloudCash: null
 };
 function installBalanceObserver() {
   if (!state || Object.getOwnPropertyDescriptor(state, 'balance')?.get) return;
@@ -181,26 +182,36 @@ async function flushWalletSync() {
   walletSync.timer = null;
   if (!walletSync.ready || !walletSync.db || !walletSync.userId) return false;
   if (walletSync.inflight) return walletSync.inflight;
-  if (Math.abs(walletSync.pending) < 1e-8) return true;
-  const delta = walletSync.pending;
-  walletSync.pending = 0;
+  if (walletSync.retryDelta == null) {
+    if (Math.abs(walletSync.pending) < 1e-8) return true;
+    walletSync.retryDelta = walletSync.pending;
+    walletSync.pending = 0;
+    walletSync.retryId = crypto.randomUUID();
+  }
+  const delta = walletSync.retryDelta;
+  const requestId = walletSync.retryId;
   walletSync.inflight = (async () => {
     try {
       const result = await walletSync.db.rpc('aurum_adjust_wallet', {
         p_delta: Number(delta.toFixed(10)),
         p_reason: 'game_balance_change',
-        p_request_id: crypto.randomUUID()
+        p_request_id: requestId
       });
       if (result.error) throw result.error;
       const cloudCash = Number(result.data && result.data.cash);
       walletSync.lastCloudCash = Number.isFinite(cloudCash) ? cloudCash : walletSync.lastCloudCash;
-      // Preserve game income/spending accrued while the request was in flight.
-      const pending = walletSync.pending;
-      if (Number.isFinite(cloudCash)) setBalanceFromCloud(cloudCash + pending, false);
+      // The idempotency key stays fixed until the server confirms this exact batch.
+      walletSync.retryDelta = null;
+      walletSync.retryId = null;
+      const queued = walletSync.pending;
+      if (Number.isFinite(cloudCash)) setBalanceFromCloud(cloudCash + queued, false);
+      walletSync.pending = queued;
       return true;
     } catch (error) {
       const message = String(error && error.message || error);
       if (/недостаточно средств|insufficient funds/i.test(message)) {
+        walletSync.retryDelta = null;
+        walletSync.retryId = null;
         walletSync.pending = 0;
         try {
           const current = await walletSync.db.rpc('aurum_get_wallet');
@@ -209,13 +220,13 @@ async function flushWalletSync() {
         toast('Баланс обновлён', 'Доступные средства изменились на другом устройстве. Показан баланс сервера.', 'info', 'cash');
         return false;
       }
-      walletSync.pending += delta;
+      // Retry the same request ID so a timed-out successful request cannot be applied twice.
       console.warn('AURUM cloud balance sync:', message);
       scheduleWalletSync(4000);
       return false;
     } finally {
       walletSync.inflight = null;
-      if (Math.abs(walletSync.pending) >= 1e-8) scheduleWalletSync(5000);
+      if (walletSync.retryDelta != null || Math.abs(walletSync.pending) >= 1e-8) scheduleWalletSync(5000);
     }
   })();
   return walletSync.inflight;
