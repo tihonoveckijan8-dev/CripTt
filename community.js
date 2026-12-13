@@ -1,0 +1,173 @@
+/* AURUM community accounts and shared coin directory. */
+(() => {
+  'use strict';
+  const db = window.supabase.createClient(
+    'https://cqvjdspcahblvpiqugcv.supabase.co',
+    'sb_publishable_zvphrXMmni27BQHJ5JZk5Q_ABNr7SvD',
+    { auth: { persistSession: true, autoRefreshToken: true } }
+  );
+  const DOMAIN = 'users.aurum.exchange';
+  const GLYPHS = { coin:'◉', diamond:'◆', rocket:'➤', star:'✦', flame:'♨', bolt:'ϟ' };
+  const COLORS = ['#F5C542','#2BD9A2','#7B8CF5','#FF7A9C','#FF8A4C','#B99CFF','#47D7EA'];
+  let user = null, profile = null, busy = false, channel = null, coins = [];
+  const $ = id => document.getElementById(id);
+  const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const emailFor = name => name.toLowerCase() + '@' + DOMAIN;
+  const notify = (title, message, type) => {
+    if (typeof window.toast === 'function') window.toast(title, message, type || 'info', 'users');
+    else console.log(title, message);
+  };
+  const modal = html => window.openModal ? window.openModal(html, false) : null;
+  const close = () => window.closeModal && window.closeModal();
+
+  function mount() {
+    const header = document.querySelector('.header-row');
+    const level = header && header.querySelector('.level-box');
+    if (level && !$('aurumAccountButton')) {
+      const b = document.createElement('button');
+      b.id = 'aurumAccountButton'; b.type = 'button';
+      b.className = 'btn btn-ghost btn-sm'; b.style.cssText = 'flex:none;white-space:nowrap;align-self:center';
+      b.textContent = 'Войти'; b.addEventListener('click', account);
+      level.insertAdjacentElement('afterend', b);
+    }
+    const market = $('marketGrid') && $('marketGrid').closest('.section-block');
+    if (market && !$('aurumCommunitySection')) {
+      const section = document.createElement('section');
+      section.id = 'aurumCommunitySection'; section.className = 'section-block';
+      section.innerHTML = '<div class="section-head"><div class="section-title"><span style="color:var(--gold);margin-right:7px">✦</span>Монеты сообщества</div><div style="display:flex;gap:9px;align-items:center;flex-wrap:wrap"><span class="section-note" id="aurumCommunityCount">0 токенов</span><button class="btn btn-soft-gold btn-sm" id="aurumCreateCoin">＋ Создать монету</button></div></div><div class="market-grid" id="aurumCommunityGrid"><div class="glass" style="padding:18px;color:var(--muted)">Подключаем общий рынок…</div></div>';
+      market.insertAdjacentElement('afterend', section);
+      $('aurumCreateCoin').addEventListener('click', createCoinDialog);
+    }
+  }
+
+  function setButton() {
+    const b = $('aurumAccountButton');
+    if (!b) return;
+    b.textContent = user ? ((profile && profile.username) || 'Аккаунт') : 'Войти';
+    b.classList.toggle('btn-soft-gold', !!user);
+  }
+
+  async function loadProfile() {
+    if (!user) { profile = null; setButton(); return; }
+    const r = await db.from('aurum_profiles').select('user_id,username').eq('user_id', user.id).maybeSingle();
+    profile = r.data || { user_id:user.id, username:(user.user_metadata && user.user_metadata.username) || 'Игрок' };
+    if (r.error) console.warn('AURUM profile:', r.error.message);
+    setButton();
+  }
+
+  function authDialog(mode, message) {
+    const register = mode !== 'login';
+    modal('<div class="modal-icon">'+(register?'✦':'◉')+'</div><h3 id="modalTitle">'+(register?'Создать аккаунт':'Войти в AURUM')+'</h3><p>Имя пользователя и пароль. Email вводить не нужно.</p>'+
+      '<form id="aurumAuthForm" autocomplete="on"><div style="margin:14px 0"><label class="form-label" for="aurumUsername">Имя пользователя</label><input class="text-input" id="aurumUsername" minlength="3" maxlength="20" pattern="[A-Za-z0-9_]+" autocomplete="username" placeholder="trader_01" required></div>'+
+      '<div style="margin:14px 0"><label class="form-label" for="aurumPassword">Пароль</label><input class="text-input" id="aurumPassword" type="password" minlength="8" autocomplete="'+(register?'new-password':'current-password')+'" placeholder="Минимум 8 символов" required></div>'+
+      (message?'<div class="info-note" style="margin:10px 0;color:var(--red)">'+esc(message)+'</div>':'')+
+      '<div class="modal-actions"><button class="btn btn-gold" type="submit" id="aurumAuthSubmit">'+(register?'Зарегистрироваться':'Войти')+'</button><button class="btn btn-ghost" type="button" id="aurumAuthToggle">'+(register?'Уже есть аккаунт':'Создать аккаунт')+'</button></div></form>'+
+      '<p class="hint-line" style="margin-top:12px">Для режима «имя + пароль» в Supabase нужно выключить Auth → Providers → Email → Confirm email. Внутренний email используется только как технический идентификатор.</p>');
+    $('aurumAuthToggle').onclick = () => authDialog(register?'login':'register');
+    $('aurumAuthForm').onsubmit = e => submitAuth(e, register?'register':'login');
+    $('aurumUsername').focus();
+  }
+
+  function account() {
+    if (!user) return authDialog('register');
+    modal('<div class="modal-icon">◉</div><h3 id="modalTitle">Аккаунт AURUM</h3><p>Вы вошли как <strong class="gold">'+esc(profile && profile.username)+'</strong>.</p><div class="info-note">Ваши монеты публикуются в общем каталоге и видны всем игрокам.</div><div class="modal-actions"><button class="btn btn-ghost" id="aurumSignOut" type="button">Выйти</button><button class="btn btn-gold" id="aurumAccountClose" type="button">Закрыть</button></div>');
+    $('aurumSignOut').onclick = async () => { const r = await db.auth.signOut(); if (r.error) notify('Ошибка выхода',r.error.message,'error'); else { close(); notify('Вы вышли','Сессия завершена.','success'); } };
+    $('aurumAccountClose').onclick = close;
+  }
+
+  async function submitAuth(event, mode) {
+    event.preventDefault();
+    if (busy) return;
+    const name = $('aurumUsername').value.trim().toLowerCase();
+    const password = $('aurumPassword').value;
+    if (!/^[a-z0-9_]{3,20}$/.test(name)) return authDialog(mode,'Имя: 3–20 символов, латинские буквы, цифры и _.');
+    if (password.length < 8) return authDialog(mode,'Пароль должен содержать не менее 8 символов.');
+    busy = true;
+    const button = $('aurumAuthSubmit'); button.disabled = true; button.textContent = 'Подождите…';
+    try {
+      let result;
+      if (mode === 'register') {
+        const exists = await db.from('aurum_profiles').select('user_id').eq('username',name).maybeSingle();
+        if (exists.error) throw exists.error;
+        if (exists.data) throw new Error('Это имя уже занято.');
+        result = await db.auth.signUp({ email:emailFor(name), password, options:{ data:{ username:name } } });
+        if (result.error) throw result.error;
+        if (!result.data.session) {
+          authDialog('login','Аккаунт создан, но Supabase требует подтверждение email. Выключите Confirm email в Auth → Providers → Email и зарегистрируйтесь снова.');
+          return;
+        }
+        user = result.data.user;
+        const p = await db.from('aurum_profiles').upsert({user_id:user.id,username:name},{onConflict:'user_id'});
+        if (p.error) throw p.error;
+      } else {
+        result = await db.auth.signInWithPassword({email:emailFor(name),password});
+        if (result.error) throw result.error;
+        user = result.data.user;
+      }
+      await loadProfile(); close(); await refresh();
+      notify(mode==='register'?'Аккаунт создан':'Вход выполнен','Добро пожаловать, '+name+'.','success');
+    } catch (error) {
+      authDialog(mode,error.message || 'Не удалось выполнить запрос.');
+    } finally { busy = false; }
+  }
+
+  function createCoinDialog() {
+    if (!user) return authDialog('register','Чтобы публиковать монеты, сначала создайте аккаунт или войдите.');
+    modal('<div class="modal-icon">✦</div><h3 id="modalTitle">Новая монета</h3><p>Монета сразу появится в общем каталоге AURUM.</p><form id="aurumCoinForm" autocomplete="off">'+
+      '<div style="margin:14px 0"><label class="form-label" for="aurumCoinName">Название</label><input class="text-input" id="aurumCoinName" minlength="2" maxlength="32" placeholder="Aurum Gold" required></div>'+
+      '<div style="margin:14px 0"><label class="form-label" for="aurumCoinTicker">Тикер (3–5 символов)</label><input class="text-input" id="aurumCoinTicker" minlength="3" maxlength="5" pattern="[A-Za-z0-9]{3,5}" placeholder="AUR" style="text-transform:uppercase" required></div>'+
+      '<div style="margin:14px 0"><label class="form-label" for="aurumCoinGlyph">Знак</label><select class="text-input" id="aurumCoinGlyph">'+Object.keys(GLYPHS).map(k=>'<option value="'+k+'">'+GLYPHS[k]+' '+k+'</option>').join('')+'</select></div>'+
+      '<div style="margin:14px 0"><label class="form-label" for="aurumCoinColor">Цвет</label><select class="text-input" id="aurumCoinColor">'+COLORS.map(c=>'<option value="'+c+'">'+c+'</option>').join('')+'</select></div>'+
+      '<div class="modal-actions"><button class="btn btn-gold" type="submit" id="aurumCoinSubmit">Опубликовать · $0.10</button><button class="btn btn-ghost" type="button" id="aurumCoinCancel">Отмена</button></div></form>');
+    $('aurumCoinCancel').onclick = close;
+    $('aurumCoinForm').onsubmit = submitCoin;
+  }
+
+  async function submitCoin(event) {
+    event.preventDefault();
+    if (busy || !user) return;
+    const name=$('aurumCoinName').value.trim(), ticker=$('aurumCoinTicker').value.trim().toUpperCase();
+    const glyph=$('aurumCoinGlyph').value, color=$('aurumCoinColor').value;
+    if (name.length<2 || name.length>32 || !/^[A-Z0-9]{3,5}$/.test(ticker)) return;
+    busy=true; $('aurumCoinSubmit').disabled=true; $('aurumCoinSubmit').textContent='Публикация…';
+    try {
+      const r=await db.from('aurum_coins').insert({owner_id:user.id,name,ticker,glyph,color,price:0.10,change_24:0,volume:'—'});
+      if(r.error) throw r.error;
+      await refresh(); close(); notify('Монета опубликована',name+' ('+ticker+') добавлена в общий каталог.','success');
+    } catch(error) {
+      $('aurumCoinSubmit').disabled=false; $('aurumCoinSubmit').textContent='Опубликовать · $0.10';
+      notify('Не удалось создать монету',error.message || 'Проверьте данные.','error');
+    } finally { busy=false; }
+  }
+
+  async function refresh() {
+    const grid=$('aurumCommunityGrid'); if(!grid) return;
+    const results=await Promise.all([
+      db.from('aurum_coins').select('id,owner_id,name,ticker,glyph,color,price,change_24,created_at').order('created_at',{ascending:false}),
+      db.from('aurum_profiles').select('user_id,username')
+    ]);
+    const r=results[0], p=results[1];
+    if(r.error) { grid.innerHTML='<div class="glass" style="padding:18px;color:var(--red)">'+esc(r.error.message)+'</div>'; return; }
+    const names=new Map((p.data||[]).map(x=>[x.user_id,x.username]));
+    coins=(r.data||[]).map(c=>Object.assign({},c,{owner_name:names.get(c.owner_id)||'Игрок AURUM'}));
+    $('aurumCommunityCount').textContent=coins.length+' токенов';
+    if(!coins.length) { grid.innerHTML='<div class="glass" style="padding:20px;color:var(--muted);grid-column:1/-1">Пока нет пользовательских монет. Создайте первую — она появится здесь у всех игроков.</div>'; return; }
+    grid.innerHTML=coins.map(c=>{
+      const change=Number(c.change_24)||0, direction=change>0?'up':change<0?'down':'flat';
+      return '<article class="coin-card" style="--c:'+esc(c.color)+'"><div class="coin-card-head"><div class="coin-id"><div class="asset-avatar sm" style="--c:'+esc(c.color)+'"><span style="font-size:19px;color:var(--text)">'+(GLYPHS[c.glyph]||'◉')+'</span></div><div class="coin-id-text"><div class="coin-title">'+esc(c.name)+'</div><span class="ticker-pill">'+esc(c.ticker)+'</span></div></div><span class="change '+direction+'">'+(change>=0?'+':'')+change.toFixed(2)+'%</span></div><div class="coin-card-price">'+Number(c.price).toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:6})+'</div><div class="coin-card-bottom"><span class="volume-label">создатель · '+esc(c.owner_name)+'</span><span class="volume-label">'+new Date(c.created_at).toLocaleDateString('ru-RU')+'</span></div><div class="coin-card-actions"><span class="badge green">ОБЩИЙ ЛИСТИНГ</span>'+(user&&user.id===c.owner_id?'<span class="badge gold">ВАША</span>':'')+'</div></article>';
+    }).join('');
+  }
+
+  async function init() {
+    mount();
+    const r=await db.auth.getSession(); user=r.data.session ? r.data.session.user : null;
+    await loadProfile(); await refresh();
+    channel=db.channel('aurum-community-coins').on('postgres_changes',{event:'*',schema:'public',table:'aurum_coins'},refresh).subscribe();
+    db.auth.onAuthStateChange((_event,session)=>{
+      user=session ? session.user : null;
+      setTimeout(async()=>{await loadProfile(); await refresh();},0);
+    });
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init,{once:true}); else init();
+  window.AurumCommunity={refresh,openAccount:account,openCreateCoin:createCoinDialog};
+})();
