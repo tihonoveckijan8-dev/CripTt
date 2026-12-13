@@ -427,7 +427,18 @@ function toast(title, text = '', type = 'gold', icon = 'spark') {
     el.classList.add('hide');
     setTimeout(() => el.remove(), 260);
   };
-  el.querySelector('.toast-close').addEventListener('click', close);
+  // WHY: the whole notification is a dismissal target, not only the small close icon.
+  el.setAttribute('role', 'button');
+  el.setAttribute('tabindex', '0');
+  el.setAttribute('aria-label', 'Закрыть уведомление: ' + title);
+  el.style.cursor = 'pointer';
+  el.addEventListener('click', close);
+  el.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      close();
+    }
+  });
   setTimeout(close, 4200);
 }
 function openModal(html, danger = false) {
