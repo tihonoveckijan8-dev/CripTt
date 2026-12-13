@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0A0E17">
+<title>AURUM — симулятор криптобиржи</title>
+<meta name="description" content="AURUM — симулятор криптобиржи: торгуйте, запускайте свою монету, стройте холдинг и не доводите дело до банкротства.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700;800&family=Unbounded:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-exchange" viewBox="0 0 24 24"><path d="M4 8h14m0 0-4-4m4 4-4 4M20 16H6m0 0 4-4m-4 4 4 4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor"/><path d="M14.5 9.2c-.5-.8-1.4-1.2-2.5-1.2-1.6 0-2.6.7-2.6 1.8 0 1.2.9 1.7 2.7 1.9 2 .3 2.9.8 2.9 2.1 0 1.2-1.1 1.9-2.8 1.9-1.3 0-2.3-.4-2.9-1.3M12 6.5v11" fill="none" stroke="currentColor" stroke-linecap="round"/></symbol>
+  <symbol id="i-upgrade" viewBox="0 0 24 24"><path d="m13 3-8 11h6l-1 7 8-11h-6l1-7Z" fill="none" stroke="currentColor" stroke-linejoin="round"/></symbol>
+  <symbol id="i-building" viewBox="0 0 24 24"><path d="M4 21V6.5L12 3l8 3.5V21M8 21v-5h8v5M8 9h1m6 0h1M8 12.5h1m6 0h1" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2" fill="none" stroke="currentColor"/><path d="M3.5 20c.3-3.4 2.5-5.4 5.5-5.4s5.2 2 5.5 5.4M16 5.2a3 3 0 1 1 0 5.8M17.5 14.8c2 .5 3.2 2.2 3.5 4.6" fill="none" stroke="currentColor" stroke-linecap="round"/></symbol>
+  <symbol id="i-briefcase" viewBox="0 0 24 24"><rect x="3" y="7.5" width="18" height="12" rx="2.5" fill="none" stroke="currentColor"/><path d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5M3 12.5c3 1.5 6 2 9 2s6-.5 9-2M12 13v2.5" fill="none" stroke="currentColor" stroke-linecap="round"/></symbol>
+  <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" fill="none" stroke="currentColor" stroke-linejoin="round"/><path d="M9 8h6M9 12h6M9 16h3" fill="none" stroke="currentColor" stroke-linecap="round"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3M4 7.5V18a2 2 0 0 0 2 2h14V8.5H5.5M16.5 13.5h.01" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-trend-up" viewBox="0 0 24 24"><path d="m4 16 5-5 4 3 7-8m0 0h-5m5 0v5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-trend-down" viewBox="0 0 24 24"><path d="m4 8 5 5 4-3 7 8m0 0h-5m5 0v-5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-linecap="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2.5" fill="none" stroke="currentColor"/><path d="M8.5 10V7.5a3.5 3.5 0 0 1 7 0V10M12 14.5v2" fill="none" stroke="currentColor" stroke-linecap="round"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-linecap="round"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 4h12l2 2v14H5V4Z" fill="none" stroke="currentColor" stroke-linejoin="round"/><path d="M8 4v6h7V4M8 20v-6h8v6" fill="none" stroke="currentColor" stroke-linejoin="round"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M18.5 12a7 7 0 0 0-12-4L4 10m16 4-2.5 2a7 7 0 0 1-12-4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 19V5m0 14h16M8 15l3.5-4 3 2L20 6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-rocket" viewBox="0 0 24 24"><path d="M13.5 4.5c3-2 6-1.5 6-1.5s.5 3-1.5 6l-4.5 5-4-4 5-5.5ZM9.5 10.5 4 12l3 2 3 3 1.5-5.5M6 18c-1.5 1.5-2 4-2 4s2.5-.5 4-2" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2.8 20h18.4L12 3Z" fill="none" stroke="currentColor" stroke-linejoin="round"/><path d="M12 9v4.5M12 17h.01" fill="none" stroke="currentColor" stroke-linecap="round"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor"/><path d="M12 11v5M12 7.8h.01" fill="none" stroke="currentColor" stroke-linecap="round"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="m12 3 8 3v5.5c0 4.6-3.3 8-8 9.5-4.7-1.5-8-4.9-8-9.5V6l8-3Z" fill="none" stroke="currentColor"/><path d="m8.5 12 2.3 2.3 4.7-4.6" fill="none" stroke="currentColor" stroke-linecap="round"/></symbol>
+</svg>
+
+<header class="app-header">
+  <div class="header-row">
+    <a class="brand" href="#" data-action="brand-home" aria-label="AURUM — на главную">
+      <div class="brand-mark">Æ</div>
+      <div>
+        <div class="brand-name">AURUM</div>
+        <div class="brand-sub">CRYPTO EXCHANGE</div>
+      </div>
+    </a>
+    <div class="top-stats">
+      <div class="stat-box stat-balance">
+        <span class="stat-label"><svg class="icon"><use href="#i-wallet"/></svg>Баланс</span>
+        <strong class="stat-value gold" id="hBalance">$2,000.00</strong>
+      </div>
+      <div class="stat-box">
+        <span class="stat-label"><svg class="icon"><use href="#i-trend-up"/></svg>Доход в минуту</span>
+        <strong class="stat-value green" id="hIncome">+$0.00</strong>
+      </div>
+      <div class="stat-box">
+        <span class="stat-label"><svg class="icon"><use href="#i-chart"/></svg>Чистый капитал</span>
+        <strong class="stat-value" id="hNetworth">$2,000.00</strong>
+      </div>
+      <div class="stat-box">
+        <span class="stat-label"><svg class="icon"><use href="#i-receipt"/></svg>Налог</span>
+        <strong class="stat-value" id="hTax">12%</strong>
+        <small class="stat-extra" id="hTaxAmount">−$0.00/мин</small>
+      </div>
+      <div class="stat-box stat-debt hidden" id="debtBox" data-action="open-debt" role="button" tabindex="0" title="Нажмите, чтобы управлять долгом">
+        <span class="stat-label"><svg class="icon"><use href="#i-alert"/></svg>Долг</span>
+        <strong class="stat-value red" id="hDebt">$0.00</strong>
+        <small class="stat-extra" id="hDebtNote">1%/мин</small>
+      </div>
+    </div>
+    <div class="level-box" title="Ранг растёт вместе с чистым капиталом">
+      <div class="level-head"><span class="level-kicker">Ранг игрока</span><span class="level-badge" id="hLevelBadge">УР. 1</span></div>
+      <div class="level-name" id="hLevelName">Новичок</div>
+      <div class="level-track"><div class="level-fill" id="hLevelBar"></div></div>
+      <div class="level-foot"><span id="hLevelNext">до ранга «Трейдер»</span><span id="hLevelPct">40%</span></div>
+    </div>
+  </div>
+  <div class="passive-ribbon">
+    <div class="passive-inner">
+      <span class="passive-label"><span class="live-dot"></span>Пассивный доход</span>
+      <strong id="incomeNext">+$0.00</strong>
+      <span class="hide-mobile">за минуту · с личного капитала</span>
+      <div class="passive-track"><div class="passive-fill" id="incomeProgress"></div></div>
+      <span class="passive-count" id="incomeCountdown">01:00</span>
+    </div>
+  </div>
+</header>
+
+<main class="shell">
+  <nav class="tabs-nav" id="tabsNav" aria-label="Разделы игры">
+    <button class="tab-btn active" data-tab="exchange"><svg class="icon"><use href="#i-exchange"/></svg><span class="tab-label-full">Биржа</span><span class="mobile-tab-label">Биржа</span></button>
+    <button class="tab-btn" data-tab="coin"><svg class="icon"><use href="#i-coin"/></svg><span class="tab-label-full">Моя монета</span><span class="mobile-tab-label">Монета</span></button>
+    <button class="tab-btn" data-tab="upgrades"><svg class="icon"><use href="#i-upgrade"/></svg><span class="tab-label-full">Улучшения</span><span class="mobile-tab-label">Апгрейды</span></button>
+    <button class="tab-btn" data-tab="companies"><svg class="icon"><use href="#i-building"/></svg><span class="tab-label-full">Компании</span><span class="mobile-tab-label">Компании</span></button>
+    <button class="tab-btn" data-tab="employees"><svg class="icon"><use href="#i-users"/></svg><span class="tab-label-full">Сотрудники</span><span class="mobile-tab-label">Команда</span></button>
+    <button class="tab-btn" data-tab="investors"><svg class="icon"><use href="#i-briefcase"/></svg><span class="tab-label-full">Инвесторы</span><span class="mobile-tab-label">Инвесторы</span></button>
+    <button class="tab-btn" data-tab="taxes"><svg class="icon"><use href="#i-receipt"/></svg><span class="tab-label-full">Налоги</span><span class="mobile-tab-label">Налоги</span></button>
+  </nav>
+
+  <section class="panel active" id="panel-exchange">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow"><span class="live-dot"></span>Рынок открыт · шаг цены ±7%</div>
+        <h1 class="page-title">Биржа активов</h1>
+        <p class="page-sub">Пять инструментов — и ваша монета, если запустите. Комиссия сделки 0.1%, исполнение мгновенное, цены обновляются каждые 2 секунды.</p>
+      </div>
+      <div class="page-actions">
+        <span class="badge green"><span class="live-dot"></span>ОНЛАЙН</span>
+        <button class="btn btn-soft-gold" data-action="go-create-coin"><svg class="icon"><use href="#i-rocket"/></svg>Своя монета</button>
+      </div>
+    </div>
+    <div class="insight-strip">
+      <svg class="icon"><use href="#i-info"/></svg>
+      <div id="marketInsight">Стакан живой: шаг цены ±7% каждые две секунды. Личный капитал приносит 0.4% в минуту, портфель добавляет ещё 0.2%.</div>
+    </div>
+    <div class="exchange-grid">
+      <div class="glass chart-card">
+        <div class="chart-top">
+          <div class="main-coin-meta" id="mainCoinMeta"></div>
+          <div class="chart-range" id="chartRanges">
+            <button data-action="chart-range" data-range="24">1ч</button>
+            <button data-action="chart-range" data-range="48" class="active">6ч</button>
+            <button data-action="chart-range" data-range="72">24ч</button>
+          </div>
+        </div>
+        <div class="coin-strip" id="coinStrip"></div>
+        <div class="chart-price"><span class="big" id="mainPrice">$—</span><span id="mainChange" class="change flat">—</span></div>
+        <div class="main-chart-wrap"><canvas id="mainChart" aria-label="График цены выбранного актива"></canvas></div>
+        <div class="chart-footer"><span class="live-label"><span class="live-dot"></span>цены в реальном времени</span><span id="mainChartNote">шаг цены каждые 2 сек</span></div>
+      </div>
+      <div class="glass trade-card" id="tradePanel"></div>
+    </div>
+    <div class="metrics-row">
+      <div class="metric-card"><div class="metric-main"><div class="metric-label">Портфель</div><div class="metric-value" id="metricPortfolio">$0.00</div></div><div class="metric-icon green"><svg class="icon"><use href="#i-wallet"/></svg></div></div>
+      <div class="metric-card"><div class="metric-main"><div class="metric-label">P&L портфеля</div><div class="metric-value" id="metricPnl">$0.00</div></div><div class="metric-icon"><svg class="icon"><use href="#i-chart"/></svg></div></div>
+      <div class="metric-card"><div class="metric-main"><div class="metric-label">Лидер суток</div><div class="metric-value" id="metricTop">—</div></div><div class="metric-icon violet"><svg class="icon"><use href="#i-rocket"/></svg></div></div>
+      <div class="metric-card"><div class="metric-main"><div class="metric-label">Моя монета</div><div class="metric-value" id="metricOwn">не создана</div></div><div class="metric-icon blue"><svg class="icon"><use href="#i-coin"/></svg></div></div>
+    </div>
+    <div class="section-block">
+      <div class="section-head">
+        <div class="section-title"><svg class="icon"><use href="#i-chart"/></svg>Рынок</div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <span class="section-note" id="marketCount">5 активов</span>
+          <div class="segmented" id="marketSort">
+            <button class="seg-btn active" data-sort="change">По росту</button>
+            <button class="seg-btn" data-sort="price">По цене</button>
+          </div>
+        </div>
+      </div>
+      <div class="market-grid" id="marketGrid"></div>
+    </div>
+    <div class="section-block">
+      <div class="section-head">
+        <div class="section-title"><svg class="icon"><use href="#i-wallet"/></svg>Мой портфель</div>
+        <span class="section-note" id="portfolioNote">активы, которыми вы владеете</span>
+      </div>
+      <div class="glass portfolio-shell" id="portfolioBody"></div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-coin">
+    <div id="coinCreateView">
+      <div class="page-head">
+        <div>
+          <div class="eyebrow"><span class="live-dot"></span>Конструктор актива</div>
+          <h1 class="page-title">Моя монета</h1>
+          <p class="page-sub">Токен приносит 5% комиссии с оборота холдеров. Цена растёт от маркетинга, команды и компаний.</p>
+        </div>
+        <span class="badge gold">запуск · $500</span>
+      </div>
+      <div class="create-grid">
+        <div class="glass create-pitch">
+          <div>
+            <div class="big-coin-art"><svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M14.8 9.3c-.6-.9-1.6-1.4-2.8-1.4-1.7 0-2.8.8-2.8 2s1 1.8 2.9 2c2.1.3 3 .9 3 2.2 0 1.3-1.2 2.1-3 2.1-1.4 0-2.5-.5-3.1-1.5M12 6v12"/></svg></div>
+            <h3>Свой токен —<br>свои правила.</h3>
+            <p>Запуск стоит $500: монета получает стакан, график и первых 420 холдеров. Доход — комиссия 5% с их сделок, капает каждую секунду.</p>
+            <div class="pitch-feats">
+              <div class="pitch-feat"><svg class="icon"><use href="#i-check"/></svg><span>Стакан и живой график на общей бирже</span></div>
+              <div class="pitch-feat"><svg class="icon"><use href="#i-check"/></svg><span>5% комиссии с оборота холдеров</span></div>
+              <div class="pitch-feat"><svg class="icon"><use href="#i-check"/></svg><span>Рост от маркетолога и кампаний</span></div>
+              <div class="pitch-feat"><svg class="icon"><use href="#i-check"/></svg><span>Вклад в ваш чистый капитал</span></div>
+            </div>
+          </div>
+          <div class="info-note" style="margin-top:22px"><svg class="icon"><use href="#i-info"/></svg><span>После листинга управляйте ростом: кампании, команда, компании. Снять токен с торгов нельзя.</span></div>
+        </div>
+        <form class="glass create-form" id="coinForm" autocomplete="off">
+          <div class="form-title">Запуск токена</div>
+          <div class="form-sub">Стоимость запуска — <strong class="gold">$500</strong>, списывается сразу.</div>
+          <div class="form-fields">
+            <div>
+              <label class="form-label" for="coinName">Название монеты</label>
+              <input class="text-input" id="coinName" maxlength="22" placeholder="Например, Aurum Gold" required>
+            </div>
+            <div>
+              <label class="form-label" for="coinTicker">Тикер (3–5 символов)</label>
+              <input class="text-input" id="coinTicker" maxlength="5" placeholder="AUR" style="text-transform:uppercase" required>
+            </div>
+            <div>
+              <span class="form-label">Знак токена</span>
+              <div class="emoji-grid" id="emojiPicker"></div>
+            </div>
+            <div>
+              <span class="form-label">Фирменный цвет</span>
+              <div class="color-grid" id="colorPicker"></div>
+            </div>
+            <div class="coin-preview">
+              <div class="asset-avatar" id="coinPreviewAvatar" style="--c:#F5C542"></div>
+              <div class="preview-meta">
+                <div class="preview-name" id="coinPreviewName">Ваша монета</div>
+                <div class="preview-sub"><span id="coinPreviewTicker">TKN</span> · листинг по $0.10</div>
+              </div>
+              <span class="badge gold" style="margin-left:auto">НОВАЯ</span>
+            </div>
+            <button class="btn btn-gold btn-block" type="submit" data-action="create-coin"><svg class="icon"><use href="#i-rocket"/></svg>Запустить токен · $500</button>
+            <div class="hint-line" id="createBalanceHint">На счёте: $2,000.00</div>
+          </div>
+        </form>
+      </div>
+    </div>
+    <div id="coinDashboardView" class="hidden"></div>
+  </section>
+
+  <section class="panel" id="panel-upgrades">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow"><span class="live-dot"></span>Инфраструктура дохода</div>
+        <h1 class="page-title">Улучшения</h1>
+        <p class="page-sub">Шесть направлений, максимум 10 уровней, каждый следующий в 1.6 раза дороже. Фермы работают только от личного капитала.</p>
+      </div>
+      <span class="badge gold" id="upgradesLvlBadge">0 / 60 уровней</span>
+    </div>
+    <div class="glass" style="padding:13px 15px;margin-bottom:13px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <div class="info-note" style="border:0;background:transparent;padding:0"><svg class="icon"><use href="#i-upgrade"/></svg><span>Вклад улучшений: <strong id="upgradesTotalBonus" style="color:#F5C542">$0/мин</strong></span></div>
+      <div style="font-size:11px;color:var(--muted)">Доход с капитала 0.4%/мин: <strong id="upgradesCapital" style="color:#fff;font-family:var(--font-mono)">$0/мин</strong> · КПД ферм: <strong id="upgradesFarmEff" style="color:#2BD9A2;font-family:var(--font-mono)">5%</strong></div>
+    </div>
+    <div class="panel-grid" id="upgradesGrid"></div>
+  </section>
+
+  <section class="panel" id="panel-companies">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow"><span class="live-dot"></span>Корпоративный блок</div>
+        <h1 class="page-title">Компании</h1>
+        <p class="page-sub">Бизнес покупается один раз и масштабируется до 10 уровня. С третьей компании включается холдинг: +20% ко всему доходу.</p>
+      </div>
+      <span class="badge gold" id="companiesCount">0 компаний</span>
+    </div>
+    <div class="glass" style="padding:12px 15px;margin-bottom:13px" id="holdingBanner"></div>
+    <div class="panel-grid two" id="companiesGrid"></div>
+  </section>
+
+  <section class="panel" id="panel-employees">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow"><span class="live-dot"></span>Штат</div>
+        <h1 class="page-title">Сотрудники</h1>
+        <p class="page-sub">Оклад списывается каждую минуту, прокачка — до 10 уровня. Увольнение без пособия: весь уровень сгорает.</p>
+      </div>
+      <span class="badge gold" id="staffHiredBadge">0 в штате</span>
+    </div>
+    <div class="glass" style="padding:12px 15px;margin-bottom:13px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+      <div style="font-size:11px;color:var(--muted)">Бонусы команды: <strong class="green" id="staffBonus">+0%</strong></div>
+      <div style="font-size:11px;color:var(--muted)">Фонд оплаты: <strong class="red" id="staffPayroll" style="font-family:var(--font-mono)">−$0.00/мин</strong></div>
+      <div style="font-size:11px;color:var(--muted)">Снижение налога: <strong class="gold" id="staffTaxCut">0%</strong></div>
+    </div>
+    <div class="panel-grid two" id="employeesGrid"></div>
+  </section>
+
+  <section class="panel" id="panel-investors">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow"><span class="live-dot"></span>Капитал и партнёры</div>
+        <h1 class="page-title">Инвесторы</h1>
+        <p class="page-sub">Инвестор платит сразу, но навсегда забирает долю пассивного дохода. Суммарная доля — не больше 45%.</p>
+      </div>
+      <div class="page-actions"><span class="badge gold">репутация: <strong id="investRep">0</strong></span><span class="badge red">доля инвесторов: <strong id="investShare">0%</strong></span></div>
+    </div>
+    <div class="glass" style="padding:13px 15px;margin-bottom:13px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+      <div class="info-note" style="border:0;background:transparent;padding:0;flex:1"><svg class="icon"><use href="#i-briefcase"/></svg><span>Репутацию дают ранг, компании, команда и уплаченные налоги. Крупные игроки без неё не разговаривают.</span></div>
+      <div class="refresh-wrap"><span class="countdown" id="offersCountdown">Обновление: 02:00</span><button class="icon-btn" data-action="refresh-offers" title="Обновить предложения" aria-label="Обновить предложения"><svg class="icon"><use href="#i-refresh"/></svg></button></div>
+    </div>
+    <div class="section-head"><div class="section-title"><svg class="icon"><use href="#i-briefcase"/></svg>Предложения</div><span class="badge gold" id="offersBadge">0 / 3</span></div>
+    <div class="offer-grid" id="offersGrid"></div>
+    <div class="section-block">
+      <div class="section-head"><div class="section-title"><svg class="icon"><use href="#i-users"/></svg>Активные инвесторы</div><span class="section-note" id="activeInvestTotal">Привлечено: $0</span></div>
+      <div class="glass" id="activeInvestors"></div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-taxes">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow"><span class="live-dot"></span>Налоговая оптимизация</div>
+        <h1 class="page-title">Налоги</h1>
+        <p class="page-sub">Ставка берётся с чистого дохода: валовый минус зарплаты и доли инвесторов. Списание — раз в минуту, без заявлений.</p>
+      </div>
+      <span class="badge gold">минимальная ставка · 2%</span>
+    </div>
+    <div class="tax-hero">
+      <div class="glass tax-rate-card">
+        <div class="tax-ring" id="taxRing"><div class="tax-ring-inner"><strong id="taxRate">12%</strong><span>ставка</span></div></div>
+        <div class="tax-rate-copy"><h3>Текущий налог</h3><p id="taxRateDesc">Базовые 12%. Срезайте ставку покупками и бухгалтерами — дно на 2%.</p><span class="badge green" id="taxReductionBadge">Срезано 0%</span></div>
+      </div>
+      <div class="glass" style="padding:14px">
+        <div class="tax-stats-grid">
+          <div class="mini-stat"><div class="mini-stat-label"><svg class="icon"><use href="#i-wallet"/></svg>Налог в минуту</div><div class="mini-stat-value red" id="taxPerMin">−$0.00</div><div class="mini-stat-note">с чистого дохода</div></div>
+          <div class="mini-stat"><div class="mini-stat-label"><svg class="icon"><use href="#i-receipt"/></svg>Уплачено всего</div><div class="mini-stat-value gold" id="taxPaidTotal">$0.00</div><div class="mini-stat-note">за всю игру</div></div>
+          <div class="mini-stat"><div class="mini-stat-label"><svg class="icon"><use href="#i-clock"/></svg>До платежа</div><div class="mini-stat-value" id="taxNext">01:00</div><div class="mini-stat-note">автосписание</div></div>
+        </div>
+        <div class="tax-progress"><div class="tax-progress-labels"><span>Налоговый период</span><span id="taxPeriodPct">0%</span></div><div class="progress-track"><div class="progress-fill green" id="taxPeriodBar"></div></div></div>
+      </div>
+    </div>
+    <div class="section-head"><div class="section-title"><svg class="icon"><use href="#i-shield"/></svg>Способы снижения ставки</div><span class="section-note">покупка разовая, эффекты складываются, пол — 2%</span></div>
+    <div class="reduction-grid" id="taxReductions"></div>
+    <div class="section-block">
+      <div class="section-head"><div class="section-title"><svg class="icon"><use href="#i-alert"/></svg>Долговая нагрузка</div><span class="section-note">порог банкротства · $5,000</span></div>
+      <div id="debtSection"></div>
+    </div>
+    <div class="section-block">
+      <div class="section-head"><div class="section-title"><svg class="icon"><use href="#i-receipt"/></svg>История платежей</div><span class="section-note" id="taxHistoryNote">последние списания</span></div>
+      <div class="glass" id="taxHistory"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="footer-inner">
+    <div class="footer-left">
+      <svg class="icon"><use href="#i-check"/></svg>
+      <span>Автосейв раз в 5 секунд · <span id="saveStatus">прогресс сохранён</span></span>
+      <span style="color:#3f4b5d">|</span>
+      <span>AURUM · учебный симулятор, не финансовый совет</span>
+      <span class="badge red hidden" id="footBankrupt" style="margin-left:4px">банкротств: 0</span>
+    </div>
+    <div class="footer-actions">
+      <button class="btn btn-ghost btn-sm" data-action="manual-save"><svg class="icon"><use href="#i-save"/></svg>Сохранить</button>
+      <button class="btn btn-red btn-sm" data-action="open-reset"><svg class="icon"><use href="#i-refresh"/></svg>Сбросить прогресс</button>
+    </div>
+  </div>
+</footer>
+
+<div class="toast-root" id="toastRoot" role="status" aria-live="polite"></div>
+<div class="modal-root" id="modalRoot" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal-card" id="modalCard"></div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
