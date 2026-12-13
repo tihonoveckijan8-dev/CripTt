@@ -277,7 +277,72 @@ window.AurumGameBridge = {
   setRemoteBalance: setBalanceFromCloud,
   flushBalanceSync: flushWalletSync,
   getBalance: () => Number(state && state.balance || 0),
-  isCloudReady: () => walletSync.ready
+  isCloudReady: () => walletSync.ready,
+  applyCloudBuiltinMarket(assets, positions) {
+    if (!state) return;
+    const builtinIds = new Set(COIN_DEFS.map(d => d.id));
+    (assets || []).forEach(asset => {
+      const m = state.market[asset.id];
+      if (!m || !builtinIds.has(asset.id)) return;
+      const next = Number(asset.price);
+      if (Number.isFinite(next) && next > 0) {
+        m.tickDir = next >= Number(m.price) ? 1 : -1;
+        m.price = next;
+      }
+      m.open24 = Number(asset.open_24) || m.open24;
+      m.change24 = Number(asset.change_24) || 0;
+      m.history = Array.isArray(asset.history) && asset.history.length
+        ? asset.history.map(Number).filter(v => Number.isFinite(v) && v > 0)
+        : [m.price];
+      m.volume = asset.volume_label || m.volume;
+    });
+    Object.keys(state.holdings).forEach(id => {
+      if (builtinIds.has(id)) delete state.holdings[id];
+    });
+    (positions || []).forEach(position => {
+      const qty = Number(position.quantity) || 0;
+      if (builtinIds.has(position.asset_id) && qty > 1e-10) {
+        state.holdings[position.asset_id] = { qty, avg: Number(position.avg_price) || 0 };
+      }
+    });
+    renderPriceNodes(false);
+    updateMainChange();
+    renderPortfolio();
+    renderMarketMetrics();
+    if (state.tab === 'exchange') renderMarketCards(false);
+    if (typeof updateMainChart === 'function') updateMainChart();
+    if (typeof updateSparkCharts === 'function') updateSparkCharts();
+  },
+  async refreshCloudBuiltinMarket() {
+    if (!walletSync.ready || !walletSync.db || !walletSync.userId) return false;
+    const [assets, positions] = await Promise.all([
+      walletSync.db.from('aurum_market_assets').select('id,price,open_24,change_24,history,volume_label,updated_at'),
+      walletSync.db.from('aurum_asset_positions').select('asset_id,quantity,avg_price').eq('user_id', walletSync.userId)
+    ]);
+    if (assets.error) throw assets.error;
+    if (positions.error) throw positions.error;
+    this.applyCloudBuiltinMarket(assets.data || [], positions.data || []);
+    return true;
+  },
+  async tickCloudBuiltinMarket() {
+    if (!walletSync.ready || !walletSync.db) return false;
+    const result = await walletSync.db.rpc('aurum_tick_builtin_assets');
+    if (result.error) throw result.error;
+    return true;
+  },
+  async tradeBuiltinAsset(assetId, side, amount) {
+    if (!walletSync.ready || !walletSync.db) throw new Error('Войдите в аккаунт и дождитесь синхронизации кошелька.');
+    const synced = await flushWalletSync();
+    if (!synced) throw new Error('Сначала дождитесь синхронизации общего баланса.');
+    const result = await walletSync.db.rpc('aurum_trade_builtin_asset', {
+      p_asset_id: assetId, p_side: side, p_amount: Number(amount), p_request_id: crypto.randomUUID()
+    });
+    if (result.error) throw result.error;
+    const receipt = result.data || {};
+    if (Number.isFinite(Number(receipt.cash))) setBalanceFromCloud(receipt.cash, false);
+    await this.refreshCloudBuiltinMarket();
+    return receipt;
+  }
 };
 window.addEventListener('aurum-auth-change', event => {
   connectCloudWallet(event.detail || {});
@@ -1038,7 +1103,7 @@ function selectCoin(id, mode) {
   initMainChart();
   saveGame(true);
 }
-function executeTrade() {
+async function executeTrade() {
   const input = byId('tradeInput');
   if (!input) return;
   const coin = getCoin(state.selectedCoin);
@@ -1046,6 +1111,27 @@ function executeTrade() {
   const raw = Math.max(0, parseFloat(String(input.value).replace(',', '.')) || 0);
   const buy = state.tradeMode !== 'sell';
   if (!raw) { toast('Пустой ордер', buy ? 'Укажите сумму в долларах или возьмите быстрый процент.' : 'Укажите количество монет.', 'error', 'warn'); return; }
+  const communityUser = window.AurumCommunity && window.AurumCommunity.getUser ? window.AurumCommunity.getUser() : null;
+  if (coin.id !== 'own' && communityUser) {
+    if (!walletSync.ready) {
+      toast('Общий рынок загружается', 'Дождитесь подключения облачного кошелька и повторите сделку.', 'error', 'warn');
+      return;
+    }
+    const side = buy ? 'buy' : 'sell';
+    try {
+      const receipt = await window.AurumGameBridge.tradeBuiltinAsset(coin.id, side, raw);
+      input.value = '';
+      const qty = Number(receipt.quantity) || 0;
+      const price = Number(receipt.price) || coin.price;
+      toast(side === 'buy' ? `Куплено ${qtyFmt(qty)} ${coin.ticker}` : `Продано ${qtyFmt(raw)} ${coin.ticker}`,
+        `Общая цена рынка: ${priceFmt(price)}. Комиссия 0,1%. Баланс синхронизирован.`,
+        'success', side === 'buy' ? 'cart' : 'cash');
+      renderHeader(); renderTradePanel(); renderPortfolio(); renderMarketMetrics();
+    } catch (error) {
+      toast('Сделка не выполнена', String(error && error.message || error), 'error', 'warn');
+    }
+    return;
+  }
   if (buy) {
     if (raw > state.balance + 1e-9) { toast('Недостаточно средств', `На счёте ${usd(state.balance)}. Уменьшите сумму.`, 'error', 'warn'); return; }
     const fee = raw * 0.001;
@@ -1939,7 +2025,7 @@ function scrollToMarket() {
 }
 /* РЫНОК: ШАГ ЦЕН КАЖДЫЕ 2 СЕКУНДЫ */
 function mutatePrices() {
-  COIN_DEFS.forEach(def => {
+  if (!walletSync.ready) COIN_DEFS.forEach(def => {
     const m = state.market[def.id];
     if (!m) return;
     const move = rnd(-0.07, 0.07);
