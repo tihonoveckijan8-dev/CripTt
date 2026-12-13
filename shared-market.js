@@ -133,7 +133,13 @@
       db.from('aurum_profiles').select('user_id,username')
     ];
     if(user){
-      jobs.push(db.rpc('aurum_get_wallet'));
+      // Wait for the simulator's initial wallet seed; otherwise a default $2,000 read
+      // could race the first-login migration of the local saved balance.
+      if(window.AurumGameBridge && window.AurumGameBridge.isCloudReady()){
+        jobs.push(db.rpc('aurum_get_wallet'));
+      }else{
+        jobs.push(Promise.resolve({data:null,error:null}));
+      }
       jobs.push(db.from('aurum_positions').select('coin_id,quantity,locked_quantity,avg_price').eq('user_id',user.id));
     }else{
       jobs.push(Promise.resolve({data:null,error:null}));
@@ -259,6 +265,7 @@
     mount();
     // Register before the first await so an early Supabase session event cannot be missed.
     window.addEventListener('aurum-auth-change',()=>{user=community.getUser();refreshData();});
+    window.addEventListener('aurum-wallet-ready',refreshData);
     await refreshData();
     channel=db.channel('aurum-shared-market')
       .on('postgres_changes',{event:'*',schema:'public',table:'aurum_orders'},scheduleRefresh)
