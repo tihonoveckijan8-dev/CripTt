@@ -23,12 +23,13 @@
   function mount() {
     const header = document.querySelector('.header-row');
     const level = header && header.querySelector('.level-box');
-    if (level && !$('aurumAccountButton')) {
+    const levelHead = level && level.querySelector('.level-head');
+    if (levelHead && !$('aurumAccountButton')) {
       const b = document.createElement('button');
       b.id = 'aurumAccountButton'; b.type = 'button';
-      b.className = 'btn btn-ghost btn-sm'; b.style.cssText = 'flex:none;white-space:nowrap;align-self:center';
+      b.className = 'btn btn-ghost btn-xs'; b.style.cssText = 'flex:none;white-space:nowrap;padding:2px 6px;min-height:20px;font-size:9px;line-height:1';
       b.textContent = 'Войти'; b.addEventListener('click', account);
-      level.insertAdjacentElement('afterend', b);
+      levelHead.append(b);
     }
     const market = $('marketGrid') && $('marketGrid').closest('.section-block');
     if (market && !$('aurumCommunitySection')) {
