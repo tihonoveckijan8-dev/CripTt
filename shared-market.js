@@ -117,10 +117,16 @@
     $('aurumSmEstimate').textContent=p>0&&q>0?money(p*q):'—';
     $('aurumSmHint').textContent=side==='buy'?'При покупке резервируется сумма по лимитной цене. Комиссия 0,1% удерживается с продавца.':'Для продажи резервируется указанное количество монет. Комиссия продавца — 0,1%.';
   }
+  async function refreshBuiltinData(){
+    if(!user || !window.AurumGameBridge || !window.AurumGameBridge.isCloudReady())return;
+    try{await window.AurumGameBridge.refreshCloudBuiltinMarket();}
+    catch(error){console.warn('AURUM built-in market refresh:',error.message||error);}
+  }
   async function refreshData(){
     if(!db || !$('aurumSharedMarket'))return;
     const userNow=api()&&api().getUser?api().getUser():null;
     user=userNow;
+    await refreshBuiltinData();
     const coinResult=await db.from('aurum_coins').select('id,owner_id,name,ticker,glyph,color,price,change_24,traded_volume,created_at').order('created_at',{ascending:false});
     if(coinResult.error){$('aurumSmStatus').textContent='ОШИБКА';$('aurumSmStatus').className='badge red';return;}
     coins=coinResult.data||[];
@@ -264,8 +270,8 @@
     user=community.getUser();
     mount();
     // Register before the first await so an early Supabase session event cannot be missed.
-    window.addEventListener('aurum-auth-change',()=>{user=community.getUser();refreshData();});
-    window.addEventListener('aurum-wallet-ready',refreshData);
+    window.addEventListener('aurum-auth-change',()=>{user=community.getUser();refreshData();refreshBuiltinData();});
+    window.addEventListener('aurum-wallet-ready',()=>{refreshData();refreshBuiltinData();});
     await refreshData();
     channel=db.channel('aurum-shared-market')
       .on('postgres_changes',{event:'*',schema:'public',table:'aurum_orders'},scheduleRefresh)
@@ -273,7 +279,14 @@
       .on('postgres_changes',{event:'*',schema:'public',table:'aurum_coins'},scheduleRefresh)
       .on('postgres_changes',{event:'*',schema:'public',table:'aurum_price_history'},scheduleRefresh)
       .on('postgres_changes',{event:'*',schema:'public',table:'aurum_wallets'},scheduleRefresh)
+      .on('postgres_changes',{event:'*',schema:'public',table:'aurum_market_assets'},()=>refreshBuiltinData())
+      .on('postgres_changes',{event:'*',schema:'public',table:'aurum_asset_positions'},()=>refreshBuiltinData())
       .subscribe();
+    setInterval(()=>{
+      if(user && window.AurumGameBridge && window.AurumGameBridge.isCloudReady()){
+        window.AurumGameBridge.tickCloudBuiltinMarket().catch(error=>console.warn('AURUM market tick:',error.message||error));
+      }
+    },2000);
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
   window.AurumSharedMarket={refresh:refreshData};
