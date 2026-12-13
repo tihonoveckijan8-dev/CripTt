@@ -59,7 +59,7 @@
     wrap.innerHTML=
       '<div class="aurum-sm-heading"><div><div class="section-title">Общий торговый терминал</div><div class="section-note">Лимитные заявки · исполнение между игроками · единая цена</div></div><span class="badge green" id="aurumSmStatus">ПОДКЛЮЧЕНИЕ</span></div>'+
       '<div class="aurum-sm-top">'+
-        '<div class="glass aurum-sm-card"><div class="aurum-sm-card-title">ВАШ ОБЩИЙ КОШЕЛЁК</div><div class="aurum-sm-wallet" id="aurumSmCash">—</div><div class="aurum-sm-muted" id="aurumSmLocked">Зарезервировано: —</div><div class="aurum-sm-balance-line"><span>Активных позиций</span><strong id="aurumSmPositionCount">0</strong></div><div class="aurum-sm-positions" id="aurumSmPositions"><div class="aurum-sm-empty">Войдите, чтобы открыть кошелёк.</div></div></div>'+
+        '<div class="glass aurum-sm-card"><div class="aurum-sm-card-title">ЕДИНЫЙ КОШЕЛЁК AURUM</div><div class="aurum-sm-muted">Баланс совпадает с основным симулятором и торговым терминалом.</div><div class="aurum-sm-wallet" id="aurumSmCash">—</div><div class="aurum-sm-muted" id="aurumSmLocked">Зарезервировано: —</div><div class="aurum-sm-balance-line"><span>Активных позиций</span><strong id="aurumSmPositionCount">0</strong></div><div class="aurum-sm-positions" id="aurumSmPositions"><div class="aurum-sm-empty">Войдите, чтобы открыть кошелёк.</div></div></div>'+
         '<form class="glass aurum-sm-card" id="aurumSmOrderForm"><div class="aurum-sm-card-title">НОВАЯ ЛИМИТНАЯ ЗАЯВКА</div>'+
           '<div class="aurum-sm-formgrid">'+
             '<div class="full"><label class="form-label" for="aurumSmCoin">Монета</label><select class="text-input" id="aurumSmCoin" required></select></div>'+
