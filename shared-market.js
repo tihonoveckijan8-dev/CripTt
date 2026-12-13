@@ -147,6 +147,10 @@
     wallet=results[3].data||null;
     positions=results[4].data||[];
     if(results[3].error){wallet=null;console.warn('AURUM wallet:',results[3].error.message);}
+    else if(user && wallet && window.AurumGameBridge){
+      // The terminal and the simulator display the same server-side cash balance.
+      window.AurumGameBridge.setRemoteBalance(wallet.cash);
+    }
     if(results[4].error){positions=[];console.warn('AURUM positions:',results[4].error.message);}
     $('aurumSmStatus').textContent='ОБЩИЙ РЫНОК · LIVE';
     $('aurumSmStatus').className='badge green';
@@ -206,6 +210,10 @@
     if(!c||!Number.isFinite(p)||p<=0||!Number.isFinite(q)||q<=0){notify('Проверьте заявку','Цена и количество должны быть больше нуля.','error');return;}
     busy=true;$('aurumSmSubmit').disabled=true;$('aurumSmSubmit').textContent='Отправка…';
     try{
+      if(window.AurumGameBridge && window.AurumGameBridge.flushBalanceSync){
+        const synced=await window.AurumGameBridge.flushBalanceSync();
+        if(!synced)throw new Error('Сначала дождитесь синхронизации общего баланса.');
+      }
       const r=await db.rpc('aurum_place_order',{p_coin_id:c.id,p_side:side,p_limit_price:p,p_quantity:q,p_request_id:crypto.randomUUID()});
       if(r.error)throw r.error;
       const d=r.data||{};
@@ -257,6 +265,7 @@
       .on('postgres_changes',{event:'*',schema:'public',table:'aurum_trades'},scheduleRefresh)
       .on('postgres_changes',{event:'*',schema:'public',table:'aurum_coins'},scheduleRefresh)
       .on('postgres_changes',{event:'*',schema:'public',table:'aurum_price_history'},scheduleRefresh)
+      .on('postgres_changes',{event:'*',schema:'public',table:'aurum_wallets'},scheduleRefresh)
       .subscribe();
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
