@@ -245,6 +245,8 @@ async function connectCloudWallet(detail) {
     walletSync.ready = false;
     walletSync.userId = null;
     walletSync.pending = 0;
+    walletSync.retryDelta = null;
+    walletSync.retryId = null;
     clearTimeout(walletSync.timer);
     walletSync.timer = null;
     return;
