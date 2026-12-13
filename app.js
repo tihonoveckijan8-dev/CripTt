@@ -231,10 +231,17 @@ async function flushWalletSync() {
   })();
   return walletSync.inflight;
 }
+function clearCloudBuiltinHoldings() {
+  if (!state) return;
+  COIN_DEFS.forEach(def => { delete state.holdings[def.id]; });
+  renderPortfolio();
+  renderMarketMetrics();
+}
 async function connectCloudWallet(detail) {
   const community = window.AurumCommunity;
   const user = detail && detail.user || (community && community.getUser && community.getUser());
   if (!user || !community || !community.db) {
+    if (walletSync.userId) clearCloudBuiltinHoldings();
     walletSync.ready = false;
     walletSync.userId = null;
     walletSync.pending = 0;
@@ -253,6 +260,7 @@ async function connectCloudWallet(detail) {
     walletSync.pending = 0;
     walletSync.retryDelta = null;
     walletSync.retryId = null;
+    clearCloudBuiltinHoldings();
   }
   walletSync.db = community.db;
   walletSync.userId = user.id;
