@@ -249,6 +249,8 @@
     db=community.db;
     user=community.getUser();
     mount();
+    // Register before the first await so an early Supabase session event cannot be missed.
+    window.addEventListener('aurum-auth-change',()=>{user=community.getUser();refreshData();});
     await refreshData();
     channel=db.channel('aurum-shared-market')
       .on('postgres_changes',{event:'*',schema:'public',table:'aurum_orders'},scheduleRefresh)
@@ -256,7 +258,6 @@
       .on('postgres_changes',{event:'*',schema:'public',table:'aurum_coins'},scheduleRefresh)
       .on('postgres_changes',{event:'*',schema:'public',table:'aurum_price_history'},scheduleRefresh)
       .subscribe();
-    window.addEventListener('aurum-auth-change',()=>{user=community.getUser();refreshData();});
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
   window.AurumSharedMarket={refresh:refreshData};
