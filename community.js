@@ -9,7 +9,7 @@
   const DOMAIN = 'users.aurum.exchange';
   const GLYPHS = { coin:'◉', diamond:'◆', rocket:'➤', star:'✦', flame:'♨', bolt:'ϟ' };
   const COLORS = ['#F5C542','#2BD9A2','#7B8CF5','#FF7A9C','#FF8A4C','#B99CFF','#47D7EA'];
-  let user = null, profile = null, busy = false, channel = null, coins = [];
+  let user = null, profile = null, busy = false, channel = null, coins = [], announcedUserId = null;
   const $ = id => document.getElementById(id);
   const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const emailFor = name => name.toLowerCase() + '@' + DOMAIN;
@@ -159,15 +159,22 @@
     }).join('');
   }
 
+  function announceAuthChange() {
+    const id=user ? user.id : null;
+    if(id===announcedUserId)return;
+    announcedUserId=id;
+    window.dispatchEvent(new CustomEvent('aurum-auth-change',{detail:{user}}));
+  }
+
   async function init() {
     mount();
     const r=await db.auth.getSession(); user=r.data.session ? r.data.session.user : null;
     await loadProfile(); await refresh();
     channel=db.channel('aurum-community-coins').on('postgres_changes',{event:'*',schema:'public',table:'aurum_coins'},refresh).subscribe();
-    window.dispatchEvent(new CustomEvent('aurum-auth-change',{detail:{user}}));
+    announceAuthChange();
     db.auth.onAuthStateChange((_event,session)=>{
       user=session ? session.user : null;
-      setTimeout(async()=>{await loadProfile(); await refresh(); window.dispatchEvent(new CustomEvent('aurum-auth-change',{detail:{user}}));},0);
+      setTimeout(async()=>{await loadProfile(); await refresh(); announceAuthChange();},0);
     });
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init,{once:true}); else init();
