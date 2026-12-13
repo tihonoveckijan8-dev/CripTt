@@ -132,7 +132,7 @@
     if (name.length<2 || name.length>32 || !/^[A-Z0-9]{3,5}$/.test(ticker)) return;
     busy=true; $('aurumCoinSubmit').disabled=true; $('aurumCoinSubmit').textContent='Публикация…';
     try {
-      const r=await db.from('aurum_coins').insert({owner_id:user.id,name,ticker,glyph,color,price:0.10,change_24:0,volume:'—'});
+      const r=await db.from('aurum_coins').insert({owner_id:user.id,name,ticker,glyph,color});
       if(r.error) throw r.error;
       await refresh(); close(); notify('Монета опубликована',name+' ('+ticker+') добавлена в общий каталог.','success');
     } catch(error) {
@@ -155,7 +155,7 @@
     if(!coins.length) { grid.innerHTML='<div class="glass" style="padding:20px;color:var(--muted);grid-column:1/-1">Пока нет пользовательских монет. Создайте первую — она появится здесь у всех игроков.</div>'; return; }
     grid.innerHTML=coins.map(c=>{
       const change=Number(c.change_24)||0, direction=change>0?'up':change<0?'down':'flat';
-      return '<article class="coin-card" style="--c:'+esc(c.color)+'"><div class="coin-card-head"><div class="coin-id"><div class="asset-avatar sm" style="--c:'+esc(c.color)+'"><span style="font-size:19px;color:var(--text)">'+(GLYPHS[c.glyph]||'◉')+'</span></div><div class="coin-id-text"><div class="coin-title">'+esc(c.name)+'</div><span class="ticker-pill">'+esc(c.ticker)+'</span></div></div><span class="change '+direction+'">'+(change>=0?'+':'')+change.toFixed(2)+'%</span></div><div class="coin-card-price">'+Number(c.price).toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:6})+'</div><div class="coin-card-bottom"><span class="volume-label">создатель · '+esc(c.owner_name)+'</span><span class="volume-label">'+new Date(c.created_at).toLocaleDateString('ru-RU')+'</span></div><div class="coin-card-actions"><span class="badge green">ОБЩИЙ ЛИСТИНГ</span>'+(user&&user.id===c.owner_id?'<span class="badge gold">ВАША</span>':'')+'</div></article>';
+      return '<article class="coin-card" style="--c:'+esc(c.color)+'" data-community-coin="'+esc(c.id)+'"><div class="coin-card-head"><div class="coin-id"><div class="asset-avatar sm" style="--c:'+esc(c.color)+'"><span style="font-size:19px;color:var(--text)">'+(GLYPHS[c.glyph]||'◉')+'</span></div><div class="coin-id-text"><div class="coin-title">'+esc(c.name)+'</div><span class="ticker-pill">'+esc(c.ticker)+'</span></div></div><span class="change '+direction+'">'+(change>=0?'+':'')+change.toFixed(2)+'%</span></div><div class="coin-card-price">'+Number(c.price).toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:6})+'</div><div class="coin-card-bottom"><span class="volume-label">создатель · '+esc(c.owner_name)+'</span><span class="volume-label">'+new Date(c.created_at).toLocaleDateString('ru-RU')+'</span></div><div class="coin-card-actions"><span class="badge green">ОБЩИЙ ЛИСТИНГ</span>'+(user&&user.id===c.owner_id?'<span class="badge gold">ВАША</span>':'')+'<button class="btn btn-ghost btn-xs" type="button" data-shared-trade="'+esc(c.id)+'">Торговать</button></div></article>';
     }).join('');
   }
 
@@ -164,11 +164,12 @@
     const r=await db.auth.getSession(); user=r.data.session ? r.data.session.user : null;
     await loadProfile(); await refresh();
     channel=db.channel('aurum-community-coins').on('postgres_changes',{event:'*',schema:'public',table:'aurum_coins'},refresh).subscribe();
+    window.dispatchEvent(new CustomEvent('aurum-auth-change',{detail:{user}}));
     db.auth.onAuthStateChange((_event,session)=>{
       user=session ? session.user : null;
-      setTimeout(async()=>{await loadProfile(); await refresh();},0);
+      setTimeout(async()=>{await loadProfile(); await refresh(); window.dispatchEvent(new CustomEvent('aurum-auth-change',{detail:{user}}));},0);
     });
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init,{once:true}); else init();
-  window.AurumCommunity={refresh,openAccount:account,openCreateCoin:createCoinDialog};
+  window.AurumCommunity={refresh,openAccount:account,openCreateCoin:createCoinDialog,db,getUser:()=>user};
 })();
