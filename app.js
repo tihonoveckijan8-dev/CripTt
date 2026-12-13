@@ -729,7 +729,10 @@ function renderHeader() {
   const f = finance();
   const lvl = levelInfo();
   const balEl = byId('hBalance');
-  if (balEl) { balEl.textContent = compactUsd(state.balance); balEl.title = usd(state.balance); }
+  if (balEl) {
+    balEl.textContent = compactUsd(state.balance);
+    balEl.title = usd(state.balance) + (walletSync.ready ? ' · единый облачный баланс AURUM' : ' · локальный режим');
+  }
   const incEl = byId('hIncome');
   if (incEl) {
     incEl.textContent = (f.net >= 0 ? '+' : '−') + compactUsd(Math.abs(f.net)) + '/мин';
