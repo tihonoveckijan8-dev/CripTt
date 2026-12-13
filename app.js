@@ -315,6 +315,20 @@ window.AurumGameBridge = {
   },
   async refreshCloudBuiltinMarket() {
     if (!walletSync.ready || !walletSync.db || !walletSync.userId) return false;
+    // Import this browser's old local portfolio once for its first linked account.
+    // Do not copy one account's local holdings into a different account on shared devices.
+    const localOwner = localStorage.getItem('aurum_cloud_owner');
+    if (!localOwner) {
+      const legacy = COIN_DEFS.map(def => {
+        const holding = state.holdings[def.id];
+        return holding && Number(holding.qty) > 1e-10
+          ? { asset_id: def.id, quantity: Number(holding.qty), avg_price: Number(holding.avg) || def.base }
+          : null;
+      }).filter(Boolean);
+      const imported = await walletSync.db.rpc('aurum_import_legacy_positions', { p_positions: legacy });
+      if (imported.error) throw imported.error;
+      localStorage.setItem('aurum_cloud_owner', walletSync.userId);
+    }
     const [assets, positions] = await Promise.all([
       walletSync.db.from('aurum_market_assets').select('id,price,open_24,change_24,history,volume_label,updated_at'),
       walletSync.db.from('aurum_asset_positions').select('asset_id,quantity,avg_price').eq('user_id', walletSync.userId)
