@@ -159,13 +159,14 @@ function scheduleWalletSync(delay = 1400) {
   clearTimeout(walletSync.timer);
   walletSync.timer = setTimeout(() => flushWalletSync(), delay);
 }
-function setBalanceFromCloud(value) {
+function setBalanceFromCloud(value, preservePending = true) {
   const cash = Math.max(0, Number(value) || 0);
+  const pending = preservePending && walletSync.ready ? walletSync.pending : 0;
   walletSync.lastCloudCash = cash;
   walletSync.suppress = true;
-  walletSync.pending = 0;
+  if (!preservePending) walletSync.pending = 0;
   if (state) {
-    state.balance = cash;
+    state.balance = cash + pending;
     renderHeader();
     if (typeof renderTradePanel === 'function') renderTradePanel();
     if (typeof renderMarketMetrics === 'function') renderMarketMetrics();
@@ -190,7 +191,7 @@ async function flushWalletSync() {
       walletSync.lastCloudCash = Number.isFinite(cloudCash) ? cloudCash : walletSync.lastCloudCash;
       // Preserve game income/spending accrued while the request was in flight.
       const pending = walletSync.pending;
-      if (Number.isFinite(cloudCash)) setBalanceFromCloud(cloudCash + pending);
+      if (Number.isFinite(cloudCash)) setBalanceFromCloud(cloudCash + pending, false);
       return true;
     } catch (error) {
       const message = String(error && error.message || error);
@@ -198,7 +199,7 @@ async function flushWalletSync() {
         walletSync.pending = 0;
         try {
           const current = await walletSync.db.rpc('aurum_get_wallet');
-          if (!current.error) setBalanceFromCloud(current.data.cash);
+          if (!current.error) setBalanceFromCloud(current.data.cash, false);
         } catch (_) {}
         toast('Баланс обновлён', 'Доступные средства изменились на другом устройстве. Показан баланс сервера.', 'info', 'cash');
         return false;
@@ -235,7 +236,7 @@ async function connectCloudWallet(detail) {
       p_initial_cash: Math.max(0, Math.min(Number(state.balance) || 0, 1000000000000))
     });
     if (result.error) throw result.error;
-    setBalanceFromCloud(result.data.cash);
+    setBalanceFromCloud(result.data.cash, false);
     walletSync.ready = true;
     const status = document.getElementById('saveStatus');
     if (status) status.textContent = 'облачный баланс синхронизирован';
