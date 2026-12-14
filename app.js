@@ -139,7 +139,6 @@ function cloudProgressSnapshot() {
   // WHY: cash and built-in positions have transactional server ledgers; never overwrite them with a stale game snapshot.
   delete snapshot.balance;
   COIN_DEFS.forEach(def => { delete snapshot.holdings[def.id]; });
-  delete snapshot.holdings.own;
   delete snapshot._quiet;
   return snapshot;
 }
