@@ -7,6 +7,50 @@
   let loading = false;
   let enabled = false;
   let lastRows = [];
+  let realtimeChannel = null;
+  let refreshTimer = null;
+  let lastRealtimeRefresh = 0;
+  let refreshQueued = false;
+
+  function leaderboardIsActive() {
+    const panel = $('panel-leaderboard');
+    return !!panel && panel.classList.contains('active') && !document.hidden;
+  }
+
+  function scheduleRealtimeRefresh() {
+    refreshQueued = true;
+    if (!leaderboardIsActive() || refreshTimer) return;
+    const wait = Math.max(0, 5000 - (Date.now() - lastRealtimeRefresh));
+    refreshTimer = setTimeout(() => {
+      refreshTimer = null;
+      if (!leaderboardIsActive()) return;
+      if (loading) {
+        scheduleRealtimeRefresh();
+        return;
+      }
+      refreshQueued = false;
+      lastRealtimeRefresh = Date.now();
+      render();
+    }, wait);
+  }
+
+  function connectRealtime(db) {
+    if (realtimeChannel || !db || typeof db.channel !== 'function') return;
+    // Subscribe only to tables that affect the public aggregate: built-in prices,
+    // positions, wallets and completed trades. Never stream private row contents to the UI.
+    realtimeChannel = db.channel('aurum-leaderboard-live')
+      .on('postgres_changes', {event:'*', schema:'public', table:'aurum_market_assets'}, scheduleRealtimeRefresh)
+      .on('postgres_changes', {event:'*', schema:'public', table:'aurum_asset_positions'}, scheduleRealtimeRefresh)
+      .on('postgres_changes', {event:'*', schema:'public', table:'aurum_asset_trades'}, scheduleRealtimeRefresh)
+      .on('postgres_changes', {event:'*', schema:'public', table:'aurum_wallets'}, scheduleRealtimeRefresh)
+      .on('postgres_changes', {event:'*', schema:'public', table:'aurum_trades'}, scheduleRealtimeRefresh)
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') scheduleRealtimeRefresh();
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.warn('AURUM leaderboard Realtime:', status);
+        }
+      });
+  }
 
   function styles() {
     if ($('aurumLeaderboardStyles')) return;
@@ -126,6 +170,7 @@
       $('aurumLeaderboardToggle').disabled = false;
       $('aurumLeaderboardRefresh').disabled = false;
       $('aurumLeaderboardRefresh').textContent = 'Обновить';
+      if (refreshQueued && leaderboardIsActive()) scheduleRealtimeRefresh();
     }
   }
 
@@ -160,8 +205,24 @@
     const refreshButton = $('aurumLeaderboardRefresh');
     if (toggleButton) toggleButton.addEventListener('click', toggle);
     if (refreshButton) refreshButton.addEventListener('click', render);
+    const community = window.AurumCommunity;
+    if (community && community.db) connectRealtime(community.db);
     window.addEventListener('aurum-auth-change', () => {
+      if (community && community.db) connectRealtime(community.db);
       if ($('panel-leaderboard') && $('panel-leaderboard').classList.contains('active')) render();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && leaderboardIsActive() && (refreshQueued || Date.now() - lastRealtimeRefresh > 15000)) {
+        refreshQueued = false;
+        lastRealtimeRefresh = Date.now();
+        render();
+      }
+    });
+    window.addEventListener('focus', () => {
+      if (leaderboardIsActive() && Date.now() - lastRealtimeRefresh > 15000) {
+        lastRealtimeRefresh = Date.now();
+        render();
+      }
     });
     if ($('panel-leaderboard') && $('panel-leaderboard').classList.contains('active')) render();
   }
