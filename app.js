@@ -2016,7 +2016,7 @@ function renderAllPanels() {
   });
 }
 function switchTab(tab, scroll = true) {
-  if (!['exchange', 'coin', 'upgrades', 'companies', 'employees', 'investors', 'taxes'].includes(tab)) return;
+  if (!['exchange', 'coin', 'upgrades', 'companies', 'employees', 'investors', 'taxes', 'leaderboard'].includes(tab)) return;
   state.tab = tab;
   updateTabUI(tab);
   if (tab === 'coin') renderMyCoin();
@@ -2025,6 +2025,7 @@ function switchTab(tab, scroll = true) {
   if (tab === 'employees') renderEmployees();
   if (tab === 'investors') renderInvestors();
   if (tab === 'taxes') renderTaxes();
+  if (tab === 'leaderboard' && window.AurumLeaderboard) window.AurumLeaderboard.render();
   if (tab === 'exchange') {
     requestAnimationFrame(() => {
       if (charts.main) charts.main.resize();
