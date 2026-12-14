@@ -132,6 +132,85 @@ let state;
 
 /* Единый облачный денежный баланс. Локальная игра остаётся доступной офлайн,
    но после входа Supabase становится источником истины для cash. */
+const CLOUD_PROGRESS_KEY = 'aurum_game_owner';
+const cloudProgressSync = { db: null, userId: null, ready: false, timer: null, inflight: null, queued: false };
+function cloudProgressSnapshot() {
+  const snapshot = JSON.parse(JSON.stringify(state));
+  // WHY: cash and built-in positions have transactional server ledgers; never overwrite them with a stale game snapshot.
+  delete snapshot.balance;
+  COIN_DEFS.forEach(def => { delete snapshot.holdings[def.id]; });
+  delete snapshot.holdings.own;
+  delete snapshot._quiet;
+  return snapshot;
+}
+function scheduleCloudProgressSync(delay = 2500) {
+  if (!cloudProgressSync.ready || !cloudProgressSync.db || !cloudProgressSync.userId) return;
+  cloudProgressSync.queued = true;
+  if (cloudProgressSync.timer) return;
+  cloudProgressSync.timer = setTimeout(() => {
+    cloudProgressSync.timer = null;
+    flushCloudProgressSync();
+  }, delay);
+}
+async function flushCloudProgressSync() {
+  clearTimeout(cloudProgressSync.timer);
+  cloudProgressSync.timer = null;
+  if (!cloudProgressSync.ready || !cloudProgressSync.db || !cloudProgressSync.userId) return false;
+  if (cloudProgressSync.inflight) return cloudProgressSync.inflight;
+  if (!cloudProgressSync.queued) return true;
+  cloudProgressSync.queued = false;
+  const payload = cloudProgressSnapshot();
+  cloudProgressSync.inflight = (async () => {
+    try {
+      const result = await cloudProgressSync.db.from('aurum_game_saves').upsert({
+        user_id: cloudProgressSync.userId,
+        save_data: payload,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'user_id' });
+      if (result.error) throw result.error;
+      const status = document.getElementById('saveStatus');
+      if (status) status.textContent = 'облачный прогресс сохранён';
+      return true;
+    } catch (error) {
+      console.warn('AURUM cloud progress sync:', error && error.message || error);
+      cloudProgressSync.queued = true;
+      const status = document.getElementById('saveStatus');
+      if (status) status.textContent = 'ошибка облачного сохранения';
+      return false;
+    } finally {
+      cloudProgressSync.inflight = null;
+      if (cloudProgressSync.queued) scheduleCloudProgressSync(4000);
+    }
+  })();
+  return cloudProgressSync.inflight;
+}
+async function loadCloudProgress(db, userId, cloudCash) {
+  const result = await db.from('aurum_game_saves').select('save_data,updated_at').eq('user_id', userId).maybeSingle();
+  if (result.error) throw result.error;
+  const localOwner = localStorage.getItem(CLOUD_PROGRESS_KEY);
+  if (result.data && result.data.save_data) {
+    state = hydrate(result.data.save_data);
+    installBalanceObserver();
+    setBalanceFromCloud(cloudCash, false);
+    localStorage.setItem(CLOUD_PROGRESS_KEY, userId);
+    return 'restored';
+  }
+  // A browser save can be imported once by its first account, never by a different account.
+  if (localOwner && localOwner !== userId) {
+    state = createInitialState();
+    installBalanceObserver();
+    setBalanceFromCloud(cloudCash, false);
+  } else {
+    setBalanceFromCloud(cloudCash, false);
+  }
+  cloudProgressSync.db = db;
+  cloudProgressSync.userId = userId;
+  cloudProgressSync.ready = true;
+  cloudProgressSync.queued = true;
+  await flushCloudProgressSync();
+  localStorage.setItem(CLOUD_PROGRESS_KEY, userId);
+  return 'created';
+}
 const walletSync = {
   db: null, userId: null, ready: false, suppress: false,
   pending: 0, retryDelta: null, retryId: null,
@@ -267,18 +346,30 @@ async function connectCloudWallet(detail) {
   walletSync.db = community.db;
   walletSync.userId = user.id;
   walletSync.ready = false;
+  cloudProgressSync.ready = false;
+  clearTimeout(cloudProgressSync.timer);
+  cloudProgressSync.timer = null;
+  cloudProgressSync.db = community.db;
+  cloudProgressSync.userId = user.id;
+  cloudProgressSync.queued = false;
   try {
+    const localOwner = localStorage.getItem(CLOUD_PROGRESS_KEY);
+    const initialCash = localOwner && localOwner !== user.id ? START_BALANCE : state.balance;
     const result = await walletSync.db.rpc('aurum_get_wallet', {
-      p_initial_cash: Math.max(0, Math.min(Number(state.balance) || 0, 1000000000000))
+      p_initial_cash: Math.max(0, Math.min(Number(initialCash) || START_BALANCE, 1000000000000))
     });
     if (result.error) throw result.error;
     setBalanceFromCloud(result.data.cash, false);
+    const progressStatus = await loadCloudProgress(walletSync.db, user.id, Number(result.data.cash));
     walletSync.ready = true;
+    cloudProgressSync.ready = true;
     const status = document.getElementById('saveStatus');
-    if (status) status.textContent = 'облачный баланс синхронизирован';
-    window.dispatchEvent(new CustomEvent('aurum-wallet-ready', { detail: { cash: Number(result.data.cash) } }));
+    if (status) status.textContent = 'облачный прогресс загружен';
+    window.dispatchEvent(new CustomEvent('aurum-wallet-ready', { detail: { cash: Number(result.data.cash), progress: progressStatus } }));
+    saveGame(true);
   } catch (error) {
     walletSync.ready = false;
+    cloudProgressSync.ready = false;
     console.warn('AURUM wallet connection:', error.message || error);
     toast('Облачный баланс недоступен', 'Игра продолжает работать с локальным сохранением. Проверьте соединение и войдите снова.', 'error', 'warn');
   }
@@ -286,6 +377,7 @@ async function connectCloudWallet(detail) {
 window.AurumGameBridge = {
   setRemoteBalance: setBalanceFromCloud,
   flushBalanceSync: flushWalletSync,
+  flushProgressSync: flushCloudProgressSync,
   getBalance: () => Number(state && state.balance || 0),
   isCloudReady: () => walletSync.ready,
   applyCloudBuiltinMarket(assets, positions) {
@@ -544,9 +636,10 @@ function saveGame(silent = true) {
   try {
     state.lastSaved = Date.now();
     localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+    scheduleCloudProgressSync();
     const el = byId('saveStatus');
-    if (el) el.textContent = 'сохранено в ' + timeShort(state.lastSaved);
-    if (!silent) toast('Прогресс записан', 'Состояние сохранено в localStorage.', 'success', 'automation');
+    if (el) el.textContent = cloudProgressSync.ready ? 'синхронизация с облаком…' : 'сохранено в ' + timeShort(state.lastSaved);
+    if (!silent) toast('Прогресс записан', cloudProgressSync.ready ? 'Состояние отправляется в облако AURUM.' : 'Состояние сохранено локально.', 'success', 'automation');
     return true;
   } catch (err) {
     console.warn(err);
