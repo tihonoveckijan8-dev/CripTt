@@ -2335,7 +2335,7 @@ function bindEvents() {
     }
   });
   window.addEventListener('beforeunload', () => { saveGame(true); flushWalletSync(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { saveGame(true); flushWalletSync(); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { saveGame(true); flushCloudProgressSync(); flushWalletSync(); } });
 }
 function syncHeaderHeight() {
   const header = document.querySelector('.app-header');
