@@ -187,16 +187,26 @@ async function loadCloudProgress(db, userId, cloudCash) {
   const result = await db.from('aurum_game_saves').select('save_data,updated_at').eq('user_id', userId).maybeSingle();
   if (result.error) throw result.error;
   const localOwner = localStorage.getItem(CLOUD_PROGRESS_KEY);
-  if (result.data && result.data.save_data) {
-    state = hydrate(result.data.save_data);
+  let localBackup = null;
+  try {
+    if (localOwner === userId) {
+      const rawBackup = localStorage.getItem('aurum_game_save_' + userId);
+      if (rawBackup) localBackup = hydrate(JSON.parse(rawBackup));
+    }
+  } catch (error) { console.warn('AURUM local recovery:', error); }
+  const cloudSave = result.data && result.data.save_data ? hydrate(result.data.save_data) : null;
+  const useLocalBackup = localBackup && (!cloudSave || Number(localBackup.lastSaved) > Number(cloudSave.lastSaved));
+  if (cloudSave || useLocalBackup) {
+    state = useLocalBackup ? localBackup : cloudSave;
     installBalanceObserver();
     setBalanceFromCloud(cloudCash, false);
-    // WHY: state was replaced after initial rendering; rebuild every panel from the cloud copy.
+    // WHY: state was replaced after initial rendering; rebuild every panel from the chosen newest copy.
     renderAllPanels();
     updateTabUI(state.tab || 'exchange');
     initCoinForm();
     localStorage.setItem(CLOUD_PROGRESS_KEY, userId);
-    return 'restored';
+    cloudProgressSync.queued = !!useLocalBackup;
+    return useLocalBackup ? 'recovered-local' : 'restored';
   }
   // A browser save can be imported once by its first account, never by a different account.
   if (localOwner && localOwner !== userId) {
@@ -272,6 +282,7 @@ async function flushWalletSync() {
   }
   const delta = walletSync.retryDelta;
   const requestId = walletSync.retryId;
+  if (walletSync.userId) localStorage.setItem('aurum_pending_wallet_' + walletSync.userId, JSON.stringify({ retryDelta: delta, retryId: requestId, pending: walletSync.pending }));
   walletSync.inflight = (async () => {
     try {
       const result = await walletSync.db.rpc('aurum_adjust_wallet', {
@@ -285,6 +296,7 @@ async function flushWalletSync() {
       // The idempotency key stays fixed until the server confirms this exact batch.
       walletSync.retryDelta = null;
       walletSync.retryId = null;
+      if (walletSync.userId) localStorage.removeItem('aurum_pending_wallet_' + walletSync.userId);
       const queued = walletSync.pending;
       if (Number.isFinite(cloudCash)) setBalanceFromCloud(cloudCash + queued, false);
       walletSync.pending = queued;
@@ -357,6 +369,15 @@ async function connectCloudWallet(detail) {
   walletSync.db = community.db;
   walletSync.userId = user.id;
   walletSync.ready = false;
+  try {
+    const pendingRaw = localStorage.getItem('aurum_pending_wallet_' + user.id);
+    if (pendingRaw) {
+      const pending = JSON.parse(pendingRaw);
+      walletSync.retryDelta = Number.isFinite(Number(pending.retryDelta)) ? Number(pending.retryDelta) : null;
+      walletSync.retryId = pending.retryId || null;
+      walletSync.pending = Number(pending.pending) || 0;
+    }
+  } catch (error) { console.warn('AURUM pending wallet recovery:', error); }
   cloudProgressSync.ready = false;
   clearTimeout(cloudProgressSync.timer);
   cloudProgressSync.timer = null;
@@ -376,6 +397,7 @@ async function connectCloudWallet(detail) {
     if (!community.getUser || !community.getUser() || community.getUser().id !== user.id) return;
     walletSync.ready = true;
     cloudProgressSync.ready = true;
+    if (walletSync.retryDelta != null || Math.abs(walletSync.pending) >= 1e-8) flushWalletSync();
     const status = document.getElementById('saveStatus');
     if (status) status.textContent = 'облачный прогресс загружен';
     window.dispatchEvent(new CustomEvent('aurum-wallet-ready', { detail: { cash: Number(result.data.cash), progress: progressStatus } }));
@@ -392,6 +414,18 @@ window.AurumGameBridge = {
   flushBalanceSync: flushWalletSync,
   flushProgressSync: flushCloudProgressSync,
   saveLocalProgress: () => saveGame(true),
+  async prepareSignOut() {
+    saveGame(true);
+    const timed = promise => Promise.race([promise, new Promise(resolve => setTimeout(() => resolve(false), 3500))]);
+    const progressSaved = await timed(flushCloudProgressSync());
+    const balanceSaved = await timed(flushWalletSync());
+    if (!balanceSaved && walletSync.userId) {
+      localStorage.setItem('aurum_pending_wallet_' + walletSync.userId, JSON.stringify({
+        retryDelta: walletSync.retryDelta, retryId: walletSync.retryId, pending: walletSync.pending
+      }));
+    }
+    return { progressSaved, balanceSaved };
+  },
   getBalance: () => Number(state && state.balance || 0),
   isCloudReady: () => walletSync.ready,
   applyCloudBuiltinMarket(assets, positions) {
@@ -653,7 +687,9 @@ function loadGame() {
 function saveGame(silent = true) {
   try {
     state.lastSaved = Date.now();
-    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+    const localSnapshot = JSON.stringify(state);
+    localStorage.setItem(SAVE_KEY, localSnapshot);
+    if (cloudProgressSync.userId) localStorage.setItem('aurum_game_save_' + cloudProgressSync.userId, localSnapshot);
     scheduleCloudProgressSync();
     const el = byId('saveStatus');
     if (el) el.textContent = cloudProgressSync.ready ? 'синхронизация с облаком…' : 'сохранено в ' + timeShort(state.lastSaved);
