@@ -73,17 +73,31 @@
     if (!user) return authDialog('register');
     modal('<div class="modal-icon">◉</div><h3 id="modalTitle">Аккаунт AURUM</h3><p>Вы вошли как <strong class="gold">'+esc(profile && profile.username)+'</strong>.</p><div class="info-note">Ваши монеты публикуются в общем каталоге и видны всем игрокам.</div><div class="modal-actions"><button class="btn btn-ghost" id="aurumSignOut" type="button">Выйти</button><button class="btn btn-gold" id="aurumAccountClose" type="button">Закрыть</button></div>');
     $('aurumSignOut').onclick = async () => {
-      if(window.AurumGameBridge && window.AurumGameBridge.flushProgressSync){
-        const saved=await window.AurumGameBridge.flushProgressSync();
-        if(!saved){notify('Прогресс ещё синхронизируется','Повторите выход после восстановления соединения.','error');return;}
+      const button = $('aurumSignOut');
+      if (button) { button.disabled = true; button.textContent = 'Сохраняем…'; }
+      let cloudSaved = true;
+      try {
+        if (window.AurumGameBridge && window.AurumGameBridge.prepareSignOut) {
+          const result = await window.AurumGameBridge.prepareSignOut();
+          cloudSaved = !!(result.progressSaved && result.balanceSaved);
+        } else if (window.AurumGameBridge && window.AurumGameBridge.saveLocalProgress) {
+          window.AurumGameBridge.saveLocalProgress();
+        }
+      } catch (error) {
+        cloudSaved = false;
+        console.warn('AURUM sign-out save:', error && error.message || error);
       }
-      if(window.AurumGameBridge && window.AurumGameBridge.flushBalanceSync){
-        const synced=await window.AurumGameBridge.flushBalanceSync();
-        if(!synced){notify('Баланс ещё синхронизируется','Повторите выход после восстановления соединения.','error');return;}
+      // WHY: sign-out must not be held hostage by a temporary cloud/network failure; a per-account local recovery copy is kept first.
+      const r = await db.auth.signOut({ scope: 'local' });
+      if (r.error) {
+        if (button) { button.disabled = false; button.textContent = 'Выйти'; }
+        notify('Ошибка выхода',r.error.message,'error');
+      } else {
+        close();
+        notify(cloudSaved ? 'Вы вышли' : 'Вы вышли · локальная копия сохранена',
+          cloudSaved ? 'Сессия завершена, облачный прогресс синхронизирован.' : 'Сессия завершена. Несинхронизированные изменения сохранены на этом устройстве и будут восстановлены при следующем входе.',
+          cloudSaved ? 'success' : 'info');
       }
-      const r = await db.auth.signOut();
-      if (r.error) notify('Ошибка выхода',r.error.message,'error');
-      else { close(); notify('Вы вышли','Сессия завершена.','success'); }
     };
     $('aurumAccountClose').onclick = close;
   }
