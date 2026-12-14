@@ -738,6 +738,7 @@ function levelInfo() {
   state.highestNetWorth = Math.max(Number(state.highestNetWorth) || START_BALANCE, nw);
   let idx = 0;
   LEVELS.forEach((l, i) => { if (state.highestNetWorth >= l.min) idx = i; });
+  state._levelIdx = idx;
   const current = LEVELS[idx];
   const next = LEVELS[idx + 1] || null;
   const progress = next ? clamp((state.highestNetWorth - current.min) / (next.min - current.min) * 100, 0, 100) : 100;
