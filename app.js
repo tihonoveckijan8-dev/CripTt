@@ -156,7 +156,7 @@ async function flushCloudProgressSync() {
   clearTimeout(cloudProgressSync.timer);
   cloudProgressSync.timer = null;
   if (!cloudProgressSync.ready || !cloudProgressSync.db || !cloudProgressSync.userId) return false;
-  if (cloudProgressSync.inflight) return cloudProgressSync.inflight;
+  if (cloudProgressSync.inflight) { const active = await cloudProgressSync.inflight; return cloudProgressSync.queued ? flushCloudProgressSync() : active; }
   if (!cloudProgressSync.queued) return true;
   cloudProgressSync.queued = false;
   const payload = cloudProgressSnapshot();
@@ -320,6 +320,13 @@ async function connectCloudWallet(detail) {
   const community = window.AurumCommunity;
   const user = detail && detail.user || (community && community.getUser && community.getUser());
   if (!user || !community || !community.db) {
+    if (cloudProgressSync.ready) await flushCloudProgressSync();
+    cloudProgressSync.ready = false;
+    cloudProgressSync.userId = null;
+    cloudProgressSync.db = null;
+    cloudProgressSync.queued = false;
+    clearTimeout(cloudProgressSync.timer);
+    cloudProgressSync.timer = null;
     if (walletSync.userId) clearCloudBuiltinHoldings();
     walletSync.ready = false;
     walletSync.userId = null;
@@ -333,8 +340,9 @@ async function connectCloudWallet(detail) {
   // Token refreshes and INITIAL_SESSION callbacks must not reset a live sync queue.
   if (walletSync.userId === user.id && walletSync.ready) return;
   if (walletSync.userId && walletSync.userId !== user.id) {
+    const progressSynced = await flushCloudProgressSync();
     const synced = await flushWalletSync();
-    if (!synced) {
+    if (!progressSynced || !synced) {
       toast('Смена аккаунта приостановлена', 'Сначала синхронизируйте баланс предыдущего аккаунта.', 'error', 'warn');
       return;
     }
