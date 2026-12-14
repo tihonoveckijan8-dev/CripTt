@@ -644,7 +644,8 @@ function hydrate(saved) {
   s.offers = Array.isArray(saved.offers) ? saved.offers : [];
   s.taxHistory = Array.isArray(saved.taxHistory) ? saved.taxHistory : [];
   s.reputationBonus = Number(saved.reputationBonus) || 0;
-  s.highestNetWorth = Math.max(START_BALANCE, Number(saved.highestNetWorth) || 0);
+  const legacyLevel = clamp(Number(saved._levelIdx) || 0, 0, LEVELS.length - 1);
+  s.highestNetWorth = Math.max(LEVELS[legacyLevel].min, START_BALANCE, Number(saved.highestNetWorth) || 0);
   s.boostCount = Number(saved.boostCount) || 0;
   s.debt = Math.max(0, Number(saved.debt) || 0);
   s.debtStage = Number(saved.debtStage) || 0;
