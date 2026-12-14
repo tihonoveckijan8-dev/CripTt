@@ -98,6 +98,7 @@
     <button class="tab-btn" data-tab="employees"><svg class="icon"><use href="#i-users"/></svg><span class="tab-label-full">Сотрудники</span><span class="mobile-tab-label">Команда</span></button>
     <button class="tab-btn" data-tab="investors"><svg class="icon"><use href="#i-briefcase"/></svg><span class="tab-label-full">Инвесторы</span><span class="mobile-tab-label">Инвесторы</span></button>
     <button class="tab-btn" data-tab="taxes"><svg class="icon"><use href="#i-receipt"/></svg><span class="tab-label-full">Налоги</span><span class="mobile-tab-label">Налоги</span></button>
+    <button class="tab-btn" data-tab="leaderboard"><svg class="icon"><use href="#i-chart"/></svg><span class="tab-label-full">Рейтинг</span><span class="mobile-tab-label">Рейтинг</span></button>
   </nav>
 
   <section class="panel active" id="panel-exchange">
@@ -324,6 +325,39 @@
       <div class="glass" id="taxHistory"></div>
     </div>
   </section>
+
+  <section class="panel" id="panel-leaderboard">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow"><span class="live-dot"></span>Экономика игроков</div>
+        <h1 class="page-title">Рейтинг AURUM</h1>
+        <p class="page-sub">Сравнивайте капитал и торговую активность. Состав портфеля и точные балансы других игроков остаются закрытыми.</p>
+      </div>
+      <div class="page-actions">
+        <span class="badge green">БЕЗОПАСНЫЙ РЕЙТИНГ</span>
+      </div>
+    </div>
+    <div class="summary-strip">
+      <div class="mini-stat"><div class="mini-stat-label">Участников в топе</div><div class="mini-stat-value" id="aurumLbCount">—</div><div class="mini-stat-note">публично согласившиеся игроки</div></div>
+      <div class="mini-stat"><div class="mini-stat-label">Ваше место</div><div class="mini-stat-value" id="aurumLbMyRank">—</div><div class="mini-stat-note">если включено участие</div></div>
+      <div class="mini-stat"><div class="mini-stat-label">Ваш капитал</div><div class="mini-stat-value" id="aurumLbMyWorth">—</div><div class="mini-stat-note">серверная оценка</div></div>
+      <div class="mini-stat"><div class="mini-stat-label">Сделки в топе</div><div class="mini-stat-value" id="aurumLbTrades">—</div><div class="mini-stat-note">завершённые сделки</div></div>
+    </div>
+    <div class="glass" style="padding:14px 16px;margin-bottom:16px">
+      <div class="section-head" style="margin:0;align-items:center">
+        <div style="min-width:0">
+          <div class="section-title">Публичное участие</div>
+          <div class="section-note" id="aurumLbPrivacyNote">По умолчанию ваш профиль не участвует в рейтинге.</div>
+        </div>
+        <button class="btn btn-soft-gold btn-sm" id="aurumLeaderboardToggle" type="button" disabled>Загрузка…</button>
+      </div>
+    </div>
+    <div class="section-head">
+      <div class="section-title"><svg class="icon"><use href="#i-chart"/></svg>Топ игроков</div>
+      <button class="btn btn-ghost btn-sm" id="aurumLeaderboardRefresh" type="button">Обновить</button>
+    </div>
+    <div class="glass" id="aurumLeaderboardRows" style="padding:14px 16px">Откройте раздел, чтобы загрузить рейтинг.</div>
+  </section>
 </main>
 
 <footer class="footer">
@@ -351,5 +385,6 @@
 <script src="app.js"></script>
 <script src="community.js"></script>
 <script src="shared-market.js"></script>
+<script src="leaderboard.js"></script>
 </body>
 </html>
