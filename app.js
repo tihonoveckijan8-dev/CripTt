@@ -528,7 +528,7 @@ function hydrate(saved) {
   s.balance = Math.max(0, Number(s.balance) || 0);
   s.timer = clamp(Number(s.timer) || 0, 0, 60);
   s.chartRange = [24, 48, 72].includes(Number(s.chartRange)) ? Number(s.chartRange) : 48;
-  if (!['exchange', 'coin', 'upgrades', 'companies', 'employees', 'investors', 'taxes'].includes(s.tab)) s.tab = 'exchange';
+  if (!['exchange', 'coin', 'upgrades', 'companies', 'employees', 'investors', 'taxes', 'leaderboard'].includes(s.tab)) s.tab = 'exchange';
   return s;
 }
 function loadGame() {
