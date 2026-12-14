@@ -191,6 +191,10 @@ async function loadCloudProgress(db, userId, cloudCash) {
     state = hydrate(result.data.save_data);
     installBalanceObserver();
     setBalanceFromCloud(cloudCash, false);
+    // WHY: state was replaced after initial rendering; rebuild every panel from the cloud copy.
+    renderAllPanels();
+    updateTabUI(state.tab || 'exchange');
+    initCoinForm();
     localStorage.setItem(CLOUD_PROGRESS_KEY, userId);
     return 'restored';
   }
@@ -366,8 +370,10 @@ async function connectCloudWallet(detail) {
       p_initial_cash: Math.max(0, Math.min(Number(initialCash) || START_BALANCE, 1000000000000))
     });
     if (result.error) throw result.error;
+    if (!community.getUser || !community.getUser() || community.getUser().id !== user.id) return;
     setBalanceFromCloud(result.data.cash, false);
     const progressStatus = await loadCloudProgress(walletSync.db, user.id, Number(result.data.cash));
+    if (!community.getUser || !community.getUser() || community.getUser().id !== user.id) return;
     walletSync.ready = true;
     cloudProgressSync.ready = true;
     const status = document.getElementById('saveStatus');
@@ -385,6 +391,7 @@ window.AurumGameBridge = {
   setRemoteBalance: setBalanceFromCloud,
   flushBalanceSync: flushWalletSync,
   flushProgressSync: flushCloudProgressSync,
+  saveLocalProgress: () => saveGame(true),
   getBalance: () => Number(state && state.balance || 0),
   isCloudReady: () => walletSync.ready,
   applyCloudBuiltinMarket(assets, positions) {
@@ -416,9 +423,11 @@ window.AurumGameBridge = {
     });
     renderPriceNodes(false);
     updateMainChange();
+    renderHeader();
     renderPortfolio();
     renderMarketMetrics();
     if (state.tab === 'exchange') renderMarketCards(false);
+    saveGame(true);
     if (typeof updateMainChart === 'function') updateMainChart();
     if (typeof updateSparkCharts === 'function') updateSparkCharts();
   },
@@ -555,6 +564,7 @@ function createInitialState() {
   COIN_DEFS.forEach(d => { market[d.id] = makeMarketEntry(d); });
   return {
     version: 2,
+    highestNetWorth: START_BALANCE,
     balance: START_BALANCE,
     holdings: {},
     market,
@@ -600,6 +610,7 @@ function hydrate(saved) {
   s.offers = Array.isArray(saved.offers) ? saved.offers : [];
   s.taxHistory = Array.isArray(saved.taxHistory) ? saved.taxHistory : [];
   s.reputationBonus = Number(saved.reputationBonus) || 0;
+  s.highestNetWorth = Math.max(START_BALANCE, Number(saved.highestNetWorth) || 0);
   s.boostCount = Number(saved.boostCount) || 0;
   s.debt = Math.max(0, Number(saved.debt) || 0);
   s.debtStage = Number(saved.debtStage) || 0;
@@ -686,12 +697,14 @@ function totalUpgradeLevels() { return Object.values(state.upgrades).reduce((a, 
 function staffLevels() { return Object.values(state.employees).reduce((a, b) => a + (Number(b) || 0), 0); }
 function levelInfo() {
   const nw = netWorth();
+  // WHY: player rank is a milestone; spending cash must not erase a previously reached level.
+  state.highestNetWorth = Math.max(Number(state.highestNetWorth) || START_BALANCE, nw);
   let idx = 0;
-  LEVELS.forEach((l, i) => { if (nw >= l.min) idx = i; });
+  LEVELS.forEach((l, i) => { if (state.highestNetWorth >= l.min) idx = i; });
   const current = LEVELS[idx];
   const next = LEVELS[idx + 1] || null;
-  const progress = next ? clamp((nw - current.min) / (next.min - current.min) * 100, 0, 100) : 100;
-  return { idx, name: current.name, next, progress, netWorth: nw };
+  const progress = next ? clamp((state.highestNetWorth - current.min) / (next.min - current.min) * 100, 0, 100) : 100;
+  return { idx, name: current.name, next, progress, netWorth: nw, highestNetWorth: state.highestNetWorth };
 }
 function taxRateValue() {
   const accountant = state.employees.accountant || 0;
