@@ -153,6 +153,7 @@
     window.addEventListener('aurum-auth-change', () => {
       if ($('panel-leaderboard') && $('panel-leaderboard').classList.contains('active')) render();
     });
+    if ($('panel-leaderboard') && $('panel-leaderboard').classList.contains('active')) render();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, {once:true});
