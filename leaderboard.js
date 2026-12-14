@@ -25,7 +25,10 @@
       refreshTimer = null;
       if (!leaderboardIsActive()) return;
       if (loading) {
-        scheduleRealtimeRefresh();
+        refreshTimer = setTimeout(() => {
+          refreshTimer = null;
+          scheduleRealtimeRefresh();
+        }, 500);
         return;
       }
       refreshQueued = false;
@@ -44,6 +47,7 @@
       .on('postgres_changes', {event:'*', schema:'public', table:'aurum_asset_trades'}, scheduleRealtimeRefresh)
       .on('postgres_changes', {event:'*', schema:'public', table:'aurum_wallets'}, scheduleRealtimeRefresh)
       .on('postgres_changes', {event:'*', schema:'public', table:'aurum_trades'}, scheduleRealtimeRefresh)
+      .on('postgres_changes', {event:'*', schema:'public', table:'aurum_coins'}, scheduleRealtimeRefresh)
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') scheduleRealtimeRefresh();
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
@@ -118,6 +122,8 @@
   async function render() {
     const root = $('aurumLeaderboardRows');
     if (!root || loading) return;
+    refreshQueued = false;
+    lastRealtimeRefresh = Date.now();
     const community = window.AurumCommunity;
     if (!community || !community.db) {
       message('<div class="aurum-lb-empty">Сервис аккаунтов ещё загружается. Повторите попытку через несколько секунд.</div>');
