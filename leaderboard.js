@@ -16,6 +16,7 @@
       '.aurum-lb-list{display:grid;gap:0}',
       '.aurum-lb-row{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(112px,auto) minmax(70px,auto);align-items:center;gap:12px;padding:13px 4px;border-bottom:1px solid var(--line);min-width:0}',
       '.aurum-lb-row:last-child{border-bottom:0}',
+      '.aurum-lb-own-result{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}',
       '.aurum-lb-row.is-me{background:rgba(245,197,66,.055);border-radius:10px;padding-left:9px;padding-right:9px}',
       '.aurum-lb-place{font:700 14px var(--font-mono);color:var(--muted)}',
       '.aurum-lb-place.top{color:var(--gold)}',
@@ -45,11 +46,13 @@
 
   function renderRows(rows, myRow) {
     const topRows = rows.filter(row => Number(row.rank_position) <= 50);
-    if (!topRows.length) {
+    const myRank = myRow ? Number(myRow.rank_position) || 0 : 0;
+    const ownOutsideTop = !!myRow && myRank > 50;
+    if (!topRows.length && !ownOutsideTop) {
       message('<div class="aurum-lb-empty">Пока никто не включил публичное участие.<br>Станьте первым игроком в рейтинге AURUM.</div>');
       return;
     }
-    message('<div class="aurum-lb-list">' + topRows.map(row => {
+    const rowHtml = row => {
       const rank = Number(row.rank_position) || 0;
       const own = !!myRow && row.username === myRow.username;
       return '<div class="aurum-lb-row' + (own ? ' is-me' : '') + '">' +
@@ -58,7 +61,14 @@
         '<div class="aurum-lb-value">' + money(row.net_worth) + '<span class="aurum-lb-label">КАПИТАЛ</span></div>' +
         '<div class="aurum-lb-count">' + (Number(row.trade_count) || 0).toLocaleString('ru-RU') + '<span class="aurum-lb-label">СДЕЛКИ</span></div>' +
       '</div>';
-    }).join('') + '</div>');
+    };
+    const topHtml = topRows.length
+      ? '<div class="aurum-lb-list">' + topRows.map(rowHtml).join('') + '</div>'
+      : '';
+    const ownHtml = ownOutsideTop
+      ? '<div class="aurum-lb-own-result"><div class="aurum-lb-sub" style="font-weight:800;margin-bottom:8px">ВАШ РЕЗУЛЬТАТ</div>' + rowHtml(myRow) + '</div>'
+      : '';
+    message(topHtml + ownHtml);
   }
 
   async function render() {
