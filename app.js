@@ -1386,7 +1386,7 @@ async function createMyCoin() {
   if(!community || typeof community.publishLocalCoin!=='function') {
     toast('Общий рынок недоступен','Не удалось подключиться к каталогу монет. Попробуйте ещё раз.','error','warn'); return;
   }
-  const createButton=document.querySelector('[data-action="create-my-coin"],#createCoinButton');
+  const createButton=document.querySelector('#coinForm [data-action="create-coin"]');
   if(createButton) { createButton.disabled=true; createButton.dataset.publishing='1'; }
   try {
     // WHY: publish to the shared directory before charging the player's local game balance.
