@@ -180,6 +180,38 @@
     } finally { busy=false; }
   }
 
+  // WHY: simulator-created tokens must be published once to the shared Supabase directory, not kept only in one player's local save.
+  async function publishLocalCoin(details) {
+    if (!user) throw new Error('Войдите в аккаунт, чтобы опубликовать монету в общем каталоге.');
+    const name=String(details.name||'').trim();
+    const ticker=String(details.ticker||'').trim().toUpperCase();
+    const glyph=GLYPHS[details.glyph] ? details.glyph : 'coin';
+    const color=/^#[0-9A-Fa-f]{6}$/.test(details.color||'') ? details.color : '#F5C542';
+    if(name.length<2 || name.length>32 || !/^[A-Z0-9]{3,5}$/.test(ticker)) throw new Error('Проверьте название и тикер монеты.');
+    let existing=await db.from('aurum_coins').select('id,price,total_supply,owner_id,name,ticker').eq('owner_id',user.id).eq('ticker',ticker).maybeSingle();
+    if(existing.error) throw existing.error;
+    let coin=existing.data;
+    if(!coin) {
+      const created=await db.from('aurum_coins').insert({owner_id:user.id,name,ticker,glyph,color})
+        .select('id,price,total_supply,owner_id,name,ticker').single();
+      if(created.error) throw created.error;
+      coin=created.data;
+    }
+    // WHY: the initial supply must have a shared sell order so other players can buy the token immediately.
+    const openOrder=await db.from('aurum_orders').select('id').eq('coin_id',coin.id).eq('user_id',user.id).eq('side','sell').eq('status','open').gt('remaining',0).limit(1);
+    if(openOrder.error) throw openOrder.error;
+    let liquidityError=null;
+    if(!openOrder.data || !openOrder.data.length) {
+      const seeded=await db.rpc('aurum_place_order',{
+        p_coin_id:coin.id,p_side:'sell',p_limit_price:Number(coin.price)||0.10,
+        p_quantity:Number(coin.total_supply)||1000000,p_request_id:crypto.randomUUID()
+      });
+      if(seeded.error) liquidityError=seeded.error;
+    }
+    await refresh();
+    return {coin,liquidityError};
+  }
+
   async function refresh() {
     // WHY: do not depend on the optional community-section mount; the unified market grid is the source of truth.
     const communityGrid=$('aurumCommunityGrid');
@@ -250,5 +282,5 @@
     });
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init,{once:true}); else init();
-  window.AurumCommunity={refresh,openAccount:account,openCreateCoin:createCoinDialog,renderExchangeCoins,db,getUser:()=>user};
+  window.AurumCommunity={refresh,openAccount:account,openCreateCoin:createCoinDialog,renderExchangeCoins,publishLocalCoin,db,getUser:()=>user};
 })();
