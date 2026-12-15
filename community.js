@@ -158,9 +158,21 @@
     if (name.length<2 || name.length>32 || !/^[A-Z0-9]{3,5}$/.test(ticker)) return;
     busy=true; $('aurumCoinSubmit').disabled=true; $('aurumCoinSubmit').textContent='Публикация…';
     try {
-      const r=await db.from('aurum_coins').insert({owner_id:user.id,name,ticker,glyph,color});
+      const r=await db.from('aurum_coins').insert({owner_id:user.id,name,ticker,glyph,color})
+        .select('id,price,total_supply').single();
       if(r.error) throw r.error;
-      await refresh(); close(); notify('Монета опубликована',name+' ('+ticker+') добавлена в общий каталог.','success');
+      // WHY: list the creator's initial supply for sale so other players can actually buy the newly published token.
+      const seedOrder=await db.rpc('aurum_place_order',{
+        p_coin_id:r.data.id,p_side:'sell',p_limit_price:Number(r.data.price)||0.10,
+        p_quantity:Number(r.data.total_supply)||1000000,p_request_id:crypto.randomUUID()
+      });
+      await refresh(); close();
+      if(seedOrder.error) {
+        console.warn('AURUM initial community liquidity:',seedOrder.error.message);
+        notify('Монета опубликована','Стартовая заявка продавца не выставилась: '+seedOrder.error.message,'error');
+      } else {
+        notify('Монета опубликована',name+' ('+ticker+') добавлена в общий рынок. Стартовая ликвидность выставлена.','success');
+      }
     } catch(error) {
       $('aurumCoinSubmit').disabled=false; $('aurumCoinSubmit').textContent='Опубликовать · $0.10';
       notify('Не удалось создать монету',error.message || 'Проверьте данные.','error');
@@ -183,6 +195,34 @@
       const change=Number(c.change_24)||0, direction=change>0?'up':change<0?'down':'flat';
       return '<article class="coin-card" style="--c:'+esc(c.color)+'" data-community-coin="'+esc(c.id)+'"><div class="coin-card-head"><div class="coin-id"><div class="asset-avatar sm" style="--c:'+esc(c.color)+'"><span style="font-size:19px;color:var(--text)">'+(GLYPHS[c.glyph]||'◉')+'</span></div><div class="coin-id-text"><div class="coin-title">'+esc(c.name)+'</div><span class="ticker-pill">'+esc(c.ticker)+'</span></div></div><span class="change '+direction+'">'+(change>=0?'+':'')+change.toFixed(2)+'%</span></div><div class="coin-card-price">'+Number(c.price).toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:6})+'</div><div class="coin-card-bottom"><span class="volume-label">создатель · '+esc(c.owner_name)+'</span><span class="volume-label">'+new Date(c.created_at).toLocaleDateString('ru-RU')+'</span></div><div class="coin-card-actions"><span class="badge green">ОБЩИЙ ЛИСТИНГ</span>'+(user&&user.id===c.owner_id?'<span class="badge gold">ВАША</span>':'')+'<button class="btn btn-ghost btn-xs" type="button" data-shared-trade="'+esc(c.id)+'">Торговать</button></div></article>';
     }).join('');
+    renderExchangeCoins();
+  }
+
+  function renderExchangeCoins() {
+    const grid=$('marketGrid');
+    if(!grid) return;
+    grid.querySelectorAll('[data-community-exchange-coin]').forEach(node=>node.remove());
+    if(!coins.length) return;
+    coins.forEach(c=>{
+      const change=Number(c.change_24)||0;
+      const direction=change>0?'up':change<0?'down':'flat';
+      const price=Number(c.price)||0;
+      const owner=user&&user.id===c.owner_id;
+      const card=document.createElement('div');
+      card.className='coin-card community-market-card';
+      card.dataset.communityExchangeCoin=c.id;
+      card.style.setProperty('--c',c.color||'#F5C542');
+      card.innerHTML=
+        '<div class="coin-card-head"><div class="coin-id"><div class="asset-avatar sm" style="--c:'+esc(c.color||'#F5C542')+'"><span style="font-size:19px;color:var(--text)">'+(GLYPHS[c.glyph]||'◉')+'</span></div><div class="coin-id-text"><div class="coin-title">'+esc(c.name)+'</div><span class="ticker-pill">'+esc(c.ticker)+'</span></div></div><span class="change '+direction+'">'+(change>=0?'+':'')+change.toFixed(2)+'%</span></div>'+
+        '<div class="coin-card-price">'+price.toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:8})+'</div>'+
+        '<div class="coin-card-bottom"><span class="volume-label">создатель · '+esc(c.owner_name||'Игрок AURUM')+'</span><span class="volume-label">общий рынок</span></div>'+
+        '<div class="coin-card-actions">'+(owner?'<span class="badge gold">ВАША</span>':'<span class="badge green">СООБЩЕСТВО</span>')+
+        '<button class="btn btn-green btn-xs" type="button" data-shared-trade="'+esc(c.id)+'" data-sm-request-side="buy">Купить</button>'+
+        '<button class="btn btn-red btn-xs" type="button" data-shared-trade="'+esc(c.id)+'" data-sm-request-side="sell">Продать</button></div>';
+      grid.appendChild(card);
+    });
+    const count=$('marketCount');
+    if(count) count.textContent=grid.querySelectorAll('.coin-card').length+' активов';
   }
 
   function announceAuthChange() {
@@ -204,5 +244,5 @@
     });
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init,{once:true}); else init();
-  window.AurumCommunity={refresh,openAccount:account,openCreateCoin:createCoinDialog,db,getUser:()=>user};
+  window.AurumCommunity={refresh,openAccount:account,openCreateCoin:createCoinDialog,renderExchangeCoins,db,getUser:()=>user};
 })();
