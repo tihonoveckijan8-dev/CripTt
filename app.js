@@ -1144,6 +1144,8 @@ function renderTradeQuote() {
   }
 }
 function marketCardsHTML(coins) {
+  // WHY: creator's local management token is already represented by its shared listing in the same market grid.
+  coins = coins.filter(c => c.id !== 'own' || !state.myCoin?.cloudCoinId);
   return coins.map(c => `
     <div class="coin-card ${state.selectedCoin === c.id ? 'selected' : ''}" style="--c:${c.color}" data-action="select-coin" data-coin="${c.id}" tabindex="0" role="button" aria-label="Выбрать ${esc(c.name)}">
       <div class="coin-card-head">
@@ -1373,30 +1375,46 @@ function updateCoinPreview() {
   if (t) t.textContent = ticker;
   if (hint) hint.innerHTML = `На счёте: <strong style="color:${state.balance >= COIN_CREATION_COST ? '#2BD9A2' : '#FF5C6C'};font-family:var(--font-mono)">${usd(state.balance)}</strong> · листинг бесплатный`;
 }
-function createMyCoin() {
+async function createMyCoin() {
   if (state.myCoin) { toast('Монета уже запущена', 'Управляйте ростом токена в личном кабинете.', 'info', 'spark'); return; }
   const name = (byId('coinName')?.value || '').trim();
   const ticker = (byId('coinTicker')?.value || '').trim().toUpperCase();
   if (name.length < 2) { toast('Нужно название', 'Минимум 2 символа — так токен будет виден в стакане.', 'error', 'warn'); byId('coinName')?.focus(); return; }
   if (!/^[A-Z0-9]{3,5}$/.test(ticker)) { toast('Некорректный тикер', '3–5 латинских букв или цифр, без пробелов.', 'error', 'warn'); byId('coinTicker')?.focus(); return; }
   if (state.balance < COIN_CREATION_COST) { toast('Недостаточно средств', `Запуск стоит ${usd(COIN_CREATION_COST)}, на счёте ${usd(state.balance)}.`, 'error', 'warn'); return; }
-  state.balance -= COIN_CREATION_COST;
-  const startPrice = 0.1;
-  state.myCoin = {
-    id: 'own', name, ticker, glyph: ui.coinGlyph, color: ui.coinColor,
-    holders: 420, createdAt: Date.now(), creator: true
-  };
-  state.market.own = {
-    price: startPrice, open24: startPrice, change24: 0,
-    history: seedHistory(startPrice, 72, 0.002), volume: 'ваша биржа', tickDir: 1
-  };
-  toast(`Токен ${name} в стакане`, `${ticker} листингован по $0.10. Первые 420 холдеров уже торгуют — комиссия 5% капает вам.`, 'success', 'rocket');
-  renderHeader();
-  renderMyCoin();
-  renderMarketCards(true);
-  renderCoinStrip();
-  saveGame(true);
-  switchTab('coin');
+  const community=window.AurumCommunity;
+  if(!community || typeof community.publishLocalCoin!=='function') {
+    toast('Общий рынок недоступен','Не удалось подключиться к каталогу монет. Попробуйте ещё раз.','error','warn'); return;
+  }
+  const createButton=document.querySelector('[data-action="create-my-coin"],#createCoinButton');
+  if(createButton) { createButton.disabled=true; createButton.dataset.publishing='1'; }
+  try {
+    // WHY: publish to the shared directory before charging the player's local game balance.
+    const published=await community.publishLocalCoin({name,ticker,glyph:ui.coinGlyph,color:ui.coinColor});
+    state.balance -= COIN_CREATION_COST;
+    const startPrice = Number(published.coin.price)||0.1;
+    state.myCoin = {
+      id: 'own', cloudCoinId:published.coin.id, name, ticker, glyph: ui.coinGlyph, color: ui.coinColor,
+      holders: 420, createdAt: Date.now(), creator: true, cloudPublished:true
+    };
+    state.market.own = {
+      price: startPrice, open24: startPrice, change24: Number(published.coin.change_24)||0,
+      history: seedHistory(startPrice, 72, 0.002), volume: 'общий рынок', tickDir: 1
+    };
+    toast(`Токен ${name} опубликован`, published.liquidityError
+      ? 'Монета видна всем игрокам, но стартовую заявку на продажу не удалось выставить: '+published.liquidityError.message
+      : 'Монета добавлена в общий каталог. Все игроки видят один листинг и могут торговать.','success','rocket');
+    renderHeader();
+    renderMyCoin();
+    renderMarketCards(true);
+    renderCoinStrip();
+    saveGame(true);
+    switchTab('coin');
+  } catch(error) {
+    toast('Не удалось опубликовать монету',error.message||'Проверьте подключение и попробуйте снова.','error','warn');
+  } finally {
+    if(createButton) { createButton.disabled=false; delete createButton.dataset.publishing; }
+  }
 }
 function holderGrowthPerMin() {
   const mk = state.employees.marketer || 0;
