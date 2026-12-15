@@ -2182,6 +2182,10 @@ function switchTab(tab, scroll = true) {
   if (tab === 'taxes') renderTaxes();
   if (tab === 'leaderboard' && window.AurumLeaderboard) window.AurumLeaderboard.render();
   if (tab === 'exchange') {
+    // WHY: refresh the public coin directory whenever a player opens the market, even if realtime updates were missed.
+    if (window.AurumCommunity && typeof window.AurumCommunity.refresh === 'function') {
+      window.AurumCommunity.refresh();
+    }
     requestAnimationFrame(() => {
       if (charts.main) charts.main.resize();
       Object.values(charts.sparks).forEach(ch => { try { ch.resize(); } catch (err) {} });
