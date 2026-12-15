@@ -76,7 +76,8 @@
       '</div>'+
       '<div class="glass aurum-sm-card"><div class="aurum-sm-card-title">МОИ ОТКРЫТЫЕ ЗАЯВКИ</div><div id="aurumSmMyOrders" class="aurum-sm-list"><div class="aurum-sm-empty">Войдите, чтобы видеть свои заявки.</div></div></div>';
     section.appendChild(wrap);
-    wrap.addEventListener('click',onClick);
+    // WHY: community coin cards live in the main market grid, outside this terminal wrapper.
+    document.addEventListener('click',onClick);
     $('aurumSmOrderForm').addEventListener('submit',submitOrder);
     $('aurumSmCoin').addEventListener('change',()=>{selectedCoinId=$('aurumSmCoin').value;syncPrice(true);refreshData();});
     ['aurumSmPrice','aurumSmQty'].forEach(id=>$(id).addEventListener('input',updateEstimate));
@@ -255,7 +256,12 @@
     if(tradeCoin){
       selectedCoinId=tradeCoin.dataset.sharedTrade;
       $('aurumSmCoin').value=selectedCoinId;
-      syncPrice(true);refreshData();
+      const requestedSide=tradeCoin.dataset.smRequestSide;
+      if(requestedSide==='buy'||requestedSide==='sell') side=requestedSide;
+      syncPrice(true);
+      if(!$('aurumSmQty').value) $('aurumSmQty').value='100';
+      renderSide();
+      refreshData();
       $('aurumSharedMarket').scrollIntoView({behavior:'smooth',block:'center'});
     }
   }
