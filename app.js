@@ -1171,6 +1171,10 @@ function renderMarketCards(rebuildCharts = true) {
   if (count) count.textContent = coins.length + ' ' + plural(coins.length, 'актив', 'актива', 'активов');
   document.querySelectorAll('#marketSort .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.sort === state.sort));
   if (rebuildCharts) coins.forEach(c => initSparkline(c.id, c));
+  // WHY: append community assets after rebuilding built-in cards so every player sees one unified market list.
+  if (window.AurumCommunity && typeof window.AurumCommunity.renderExchangeCoins === 'function') {
+    window.AurumCommunity.renderExchangeCoins();
+  }
 }
 function renderMarketMetrics() {
   const f = finance();
