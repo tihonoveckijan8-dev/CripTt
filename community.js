@@ -35,7 +35,8 @@
     if (market && !$('aurumCommunitySection')) {
       const section = document.createElement('section');
       section.id = 'aurumCommunitySection'; section.className = 'section-block';
-      section.innerHTML = '<div class="section-head"><div class="section-title"><span style="color:var(--gold);margin-right:7px">✦</span>Монеты сообщества</div><div style="display:flex;gap:9px;align-items:center;flex-wrap:wrap"><span class="section-note" id="aurumCommunityCount">0 токенов</span><button class="btn btn-soft-gold btn-sm" id="aurumCreateCoin">＋ Создать монету</button></div></div><div class="market-grid" id="aurumCommunityGrid"><div class="glass" style="padding:18px;color:var(--muted)">Подключаем общий рынок…</div></div>';
+      // WHY: community coins are rendered inside the main market grid; keep this compact host for creation and the shared order book.
+      section.innerHTML = '<div class="section-head"><div class="section-title"><span style="color:var(--gold);margin-right:7px">✦</span>Монеты сообщества</div><div style="display:flex;gap:9px;align-items:center;flex-wrap:wrap"><span class="section-note" id="aurumCommunityCount">0 токенов</span><button class="btn btn-soft-gold btn-sm" id="aurumCreateCoin">＋ Создать монету</button></div></div><div class="market-grid" id="aurumCommunityGrid" style="display:none" aria-hidden="true"></div>';
       market.insertAdjacentElement('afterend', section);
       $('aurumCreateCoin').addEventListener('click', createCoinDialog);
     }
@@ -217,7 +218,7 @@
         '<div class="coin-card-price">'+price.toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:8})+'</div>'+
         '<div class="coin-card-bottom"><span class="volume-label">создатель · '+esc(c.owner_name||'Игрок AURUM')+'</span><span class="volume-label">общий рынок</span></div>'+
         '<div class="coin-card-actions">'+(owner?'<span class="badge gold">ВАША</span>':'<span class="badge green">СООБЩЕСТВО</span>')+
-        '<button class="btn btn-green btn-xs" type="button" data-shared-trade="'+esc(c.id)+'" data-sm-request-side="buy">Купить</button>'+
+        (owner?'':'<button class="btn btn-green btn-xs" type="button" data-shared-trade="'+esc(c.id)+'" data-sm-request-side="buy">Купить</button>')+
         '<button class="btn btn-red btn-xs" type="button" data-shared-trade="'+esc(c.id)+'" data-sm-request-side="sell">Продать</button></div>';
       grid.appendChild(card);
     });
