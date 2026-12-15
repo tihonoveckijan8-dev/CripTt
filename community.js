@@ -181,21 +181,26 @@
   }
 
   async function refresh() {
-    const grid=$('aurumCommunityGrid'); if(!grid) return;
+    // WHY: do not depend on the optional community-section mount; the unified market grid is the source of truth.
+    const communityGrid=$('aurumCommunityGrid');
     const results=await Promise.all([
       db.from('aurum_coins').select('id,owner_id,name,ticker,glyph,color,price,change_24,created_at').order('created_at',{ascending:false}),
       db.from('aurum_profiles').select('user_id,username')
     ]);
     const r=results[0], p=results[1];
-    if(r.error) { grid.innerHTML='<div class="glass" style="padding:18px;color:var(--red)">'+esc(r.error.message)+'</div>'; return; }
+    if(r.error) {
+      console.error('AURUM community coin query failed:',r.error.message);
+      if(communityGrid) communityGrid.innerHTML='<div class="glass" style="padding:18px;color:var(--red)">'+esc(r.error.message)+'</div>';
+      return;
+    }
     const names=new Map((p.data||[]).map(x=>[x.user_id,x.username]));
     coins=(r.data||[]).map(c=>Object.assign({},c,{owner_name:names.get(c.owner_id)||'Игрок AURUM'}));
-    $('aurumCommunityCount').textContent=coins.length+' токенов';
-    if(!coins.length) { grid.innerHTML='<div class="glass" style="padding:20px;color:var(--muted);grid-column:1/-1">Пока нет пользовательских монет. Создайте первую — она появится здесь у всех игроков.</div>'; return; }
-    grid.innerHTML=coins.map(c=>{
+    const count=$('aurumCommunityCount');
+    if(count) count.textContent=coins.length+' токенов';
+    if(communityGrid) communityGrid.innerHTML=coins.length?coins.map(c=>{
       const change=Number(c.change_24)||0, direction=change>0?'up':change<0?'down':'flat';
       return '<article class="coin-card" style="--c:'+esc(c.color)+'" data-community-coin="'+esc(c.id)+'"><div class="coin-card-head"><div class="coin-id"><div class="asset-avatar sm" style="--c:'+esc(c.color)+'"><span style="font-size:19px;color:var(--text)">'+(GLYPHS[c.glyph]||'◉')+'</span></div><div class="coin-id-text"><div class="coin-title">'+esc(c.name)+'</div><span class="ticker-pill">'+esc(c.ticker)+'</span></div></div><span class="change '+direction+'">'+(change>=0?'+':'')+change.toFixed(2)+'%</span></div><div class="coin-card-price">'+Number(c.price).toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:6})+'</div><div class="coin-card-bottom"><span class="volume-label">создатель · '+esc(c.owner_name)+'</span><span class="volume-label">'+new Date(c.created_at).toLocaleDateString('ru-RU')+'</span></div><div class="coin-card-actions"><span class="badge green">ОБЩИЙ ЛИСТИНГ</span>'+(user&&user.id===c.owner_id?'<span class="badge gold">ВАША</span>':'')+'<button class="btn btn-ghost btn-xs" type="button" data-shared-trade="'+esc(c.id)+'">Торговать</button></div></article>';
-    }).join('');
+    }).join(''):'<div class="glass" style="padding:20px;color:var(--muted);grid-column:1/-1">Пока нет пользовательских монет. Создайте первую — она появится здесь у всех игроков.</div>';
     renderExchangeCoins();
   }
 
