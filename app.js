@@ -224,6 +224,32 @@ async function loadCloudProgress(db, userId, cloudCash) {
   localStorage.setItem(CLOUD_PROGRESS_KEY, userId);
   return 'created';
 }
+
+// WHY: coins created before the shared market existed remain inside saved game progress.
+// Publish that legacy token once when its owner reconnects, without resetting their game state.
+async function publishSavedPersonalCoin(community, userId) {
+  const savedCoin = state && state.myCoin;
+  if (!savedCoin || savedCoin.cloudCoinId || savedCoin.cloudPublished) return;
+  if (!community || typeof community.publishLocalCoin !== 'function') return;
+  const published = await community.publishLocalCoin({
+    name: savedCoin.name,
+    ticker: savedCoin.ticker,
+    glyph: savedCoin.glyph,
+    color: savedCoin.color
+  });
+  // WHY: an account switch during publication must never attach the previous user's coin to the new save.
+  if (!community.getUser || !community.getUser() || community.getUser().id !== userId) return;
+  savedCoin.cloudCoinId = published.coin.id;
+  savedCoin.cloudPublished = true;
+  saveGame(true);
+  if (typeof renderMarketCards === 'function') renderMarketCards(false);
+  if (published.liquidityError) {
+    console.warn('AURUM legacy coin liquidity:', published.liquidityError.message);
+    toast('Монета добавлена в общий каталог', 'Стартовую заявку на продажу не удалось выставить: ' + published.liquidityError.message, 'error', 'warn');
+  } else {
+    toast('Личная монета опубликована', savedCoin.name + ' (' + savedCoin.ticker + ') теперь видна другим игрокам.', 'success', 'rocket');
+  }
+}
 const walletSync = {
   db: null, userId: null, ready: false, suppress: false,
   pending: 0, retryDelta: null, retryId: null,
@@ -397,6 +423,13 @@ async function connectCloudWallet(detail) {
     if (!community.getUser || !community.getUser() || community.getUser().id !== user.id) return;
     walletSync.ready = true;
     cloudProgressSync.ready = true;
+    // WHY: migrate a pre-existing personal token only after the correct account's cloud save is restored.
+    try {
+      await publishSavedPersonalCoin(community, user.id);
+    } catch (coinError) {
+      console.warn('AURUM saved coin publication:', coinError.message || coinError);
+      toast('Не удалось опубликовать личную монету', coinError.message || 'Проверьте соединение и повторите вход.', 'error', 'warn');
+    }
     if (walletSync.retryDelta != null || Math.abs(walletSync.pending) >= 1e-8) flushWalletSync();
     const status = document.getElementById('saveStatus');
     if (status) status.textContent = 'облачный прогресс загружен';
