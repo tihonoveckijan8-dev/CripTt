@@ -5,6 +5,7 @@
   let db = null, user = null, coins = [], selectedCoinId = null;
   let orders = [], trades = [], profiles = new Map(), wallet = null, positions = [];
   let channel = null, refreshTimer = null, busy = false, side = 'buy';
+  let priceChart = null, chartRange = '24h', chartRequest = 0;
   const $ = id => document.getElementById(id);
   const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const money = value => '$' + Number(value || 0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:6});
@@ -44,6 +45,14 @@
       '.aurum-sm-balance-line{display:flex;justify-content:space-between;gap:8px;margin-top:8px;font-size:10px}',
       '.aurum-sm-positions{display:grid;gap:6px;margin-top:12px}',
       '.aurum-sm-chip{display:inline-flex;align-items:center;gap:5px;border-radius:99px;padding:4px 8px;background:rgba(255,255,255,.05);font-size:9px;color:var(--muted)}',
+      '.aurum-sm-chart-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}',
+      '.aurum-sm-chart-ranges{display:flex;gap:5px;flex-wrap:wrap}',
+      '.aurum-sm-chart-ranges button{border:0;border-radius:7px;padding:6px 9px;background:rgba(255,255,255,.055);color:var(--muted);font:700 9px var(--font-body);cursor:pointer}',
+      '.aurum-sm-chart-ranges button.active{background:rgba(245,197,66,.16);color:var(--gold)}',
+      '.aurum-sm-chart-wrap{height:220px;position:relative;margin-top:14px}',
+      '.aurum-sm-chart-meta{font:700 18px var(--font-mono);margin-top:10px}',
+      '.aurum-sm-card-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}',
+      '@media(max-width:760px){.aurum-sm-chart-wrap{height:190px}}',
       '@media(max-width:760px){.aurum-sm-top,.aurum-sm-grid{grid-template-columns:1fr}.aurum-sm-card{padding:13px}.aurum-sm-book{gap:8px}}',
       '@media(max-width:420px){.aurum-sm-formgrid{grid-template-columns:1fr}.aurum-sm-formgrid .full{grid-column:auto}}'
     ].join('');
@@ -69,6 +78,12 @@
             '<div class="full"><div class="aurum-sm-balance-line"><span>Объём заявки</span><strong id="aurumSmEstimate">—</strong></div><div class="aurum-sm-muted" id="aurumSmHint">Заявка исполнится по цене встречной заявки. Неисполненный остаток останется в стакане.</div></div>'+
             '<div class="full"><button class="btn btn-gold btn-block" type="submit" id="aurumSmSubmit">Разместить заявку</button></div>'+
           '</div></form>'+
+      '</div>'+
+      '<div class="glass aurum-sm-card" id="aurumSharedChartCard">'+
+        '<div class="aurum-sm-chart-head"><div><div class="aurum-sm-card-title" style="margin-bottom:4px">ГРАФИК ЦЕНЫ <span class="aurum-sm-muted" id="aurumSmChartCoin"></span></div><div class="aurum-sm-muted">История реальных сделок на общем рынке</div></div>'+
+          '<div class="aurum-sm-chart-ranges" id="aurumSmChartRanges"><button type="button" data-sm-chart-range="1h">1ч</button><button type="button" data-sm-chart-range="24h" class="active">24ч</button><button type="button" data-sm-chart-range="7d">7д</button><button type="button" data-sm-chart-range="all">Всё</button></div></div>'+
+        '<div class="aurum-sm-chart-meta" id="aurumSmChartPrice">—</div><div class="aurum-sm-chart-wrap"><canvas id="aurumSmChart" aria-label="График цены выбранной пользовательской монеты"></canvas></div>'+
+        '<div class="aurum-sm-muted" id="aurumSmChartNote" aria-live="polite">Выберите монету в списке или нажмите «График» на карточке актива.</div>'+
       '</div>'+
       '<div class="aurum-sm-grid">'+
         '<div class="glass aurum-sm-card"><div class="aurum-sm-card-title">СТАКАН ЗАЯВОК <span class="aurum-sm-muted" id="aurumSmBookCoin"></span></div><div class="aurum-sm-book"><div class="aurum-sm-bookcol"><div class="aurum-sm-bookhead">ПРОДАЖА · ASK</div><div id="aurumSmAsks" class="aurum-sm-scroll"></div></div><div class="aurum-sm-bookcol"><div class="aurum-sm-bookhead">ПОКУПКА · BID</div><div id="aurumSmBids" class="aurum-sm-scroll"></div></div></div><div class="aurum-sm-balance-line"><span>Последняя цена</span><strong id="aurumSmLastPrice">—</strong></div></div>'+
@@ -102,6 +117,39 @@
     $('aurumSmLastPrice').textContent=price(c.price);
     updateEstimate();
   }
+  async function loadPriceChart(coin){
+    const canvas=$('aurumSmChart');
+    if(!canvas || !coin)return;
+    const request=++chartRequest;
+    const labels=$('aurumSmChartCoin'), last=$('aurumSmChartPrice'), note=$('aurumSmChartNote');
+    if(labels)labels.textContent='· '+coin.ticker;
+    if(last)last.textContent=price(coin.price);
+    if(!window.Chart){if(note)note.textContent='Библиотека графиков ещё не загружена.';return;}
+    if(note)note.textContent='Загрузка истории…';
+    try{
+      let query=db.from('aurum_price_history').select('price,recorded_at').eq('coin_id',coin.id).order('recorded_at',{ascending:true}).limit(1000);
+      const ranges={'1h':3600000,'24h':86400000,'7d':604800000,'all':0};
+      if(ranges[chartRange])query=query.gte('recorded_at',new Date(Date.now()-ranges[chartRange]).toISOString());
+      const result=await query;
+      if(request!==chartRequest || selectedCoinId!==coin.id)return;
+      if(result.error)throw result.error;
+      const rows=(result.data||[]).map(row=>({price:Number(row.price),time:row.recorded_at})).filter(row=>Number.isFinite(row.price)&&row.price>0);
+      if(!rows.length)rows.push({price:Number(coin.price)||0.1,time:coin.created_at||new Date().toISOString()});
+      const lastPoint=rows[rows.length-1];
+      if(Math.abs(lastPoint.price-Number(coin.price))>1e-12)rows.push({price:Number(coin.price),time:new Date().toISOString()});
+      if(priceChart){priceChart.destroy();priceChart=null;}
+      const color=/^#[0-9A-Fa-f]{6}$/.test(coin.color||'')?coin.color:'#F5C542';
+      priceChart=new Chart(canvas.getContext('2d'),{
+        type:'line',
+        data:{labels:rows.map(row=>new Date(row.time).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})),datasets:[{label:coin.ticker,data:rows.map(row=>row.price),borderColor:color,backgroundColor:color+'24',borderWidth:2,pointRadius:rows.length===1?3:0,pointHoverRadius:4,tension:.28,fill:true}]},
+        options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>price(ctx.parsed.y)+' · '+coin.ticker}}},scales:{x:{grid:{display:false},ticks:{color:'rgba(255,255,255,.42)',maxTicksLimit:6,maxRotation:0}},y:{grid:{color:'rgba(255,255,255,.07)'},ticks:{color:'rgba(255,255,255,.5)',callback:value=>price(value)}}}}
+      });
+      if(note)note.textContent=rows.length===1?'Показана стартовая цена листинга. История будет пополняться после реальных сделок.':'Точек истории: '+rows.length+' · данные по исполненным сделкам.';
+      document.querySelectorAll('[data-sm-chart-range]').forEach(button=>button.classList.toggle('active',button.dataset.smChartRange===chartRange));
+    }catch(error){
+      if(request===chartRequest && note)note.textContent='Не удалось загрузить график: '+(error.message||'ошибка запроса');
+    }
+  }
   function renderSide(){
     document.querySelectorAll('[data-sm-side]').forEach(b=>{
       const active=b.dataset.smSide===side;
@@ -131,7 +179,7 @@
     const coinResult=await db.from('aurum_coins').select('id,owner_id,name,ticker,glyph,color,price,change_24,traded_volume,created_at').order('created_at',{ascending:false});
     if(coinResult.error){$('aurumSmStatus').textContent='ОШИБКА';$('aurumSmStatus').className='badge red';return;}
     coins=coinResult.data||[];
-    if(!coins.length){$('aurumSmStatus').textContent='НЕТ МОНЕТ';renderCoinSelect();return;}
+    if(!coins.length){$('aurumSmStatus').textContent='НЕТ МОНЕТ';renderCoinSelect();if(priceChart){priceChart.destroy();priceChart=null;}if($('aurumSmChartNote'))$('aurumSmChartNote').textContent='В общем каталоге пока нет пользовательских монет.';return;}
     renderCoinSelect();
     const c=selectedCoin();
     const jobs=[
@@ -168,6 +216,7 @@
     $('aurumSmStatus').textContent='ОБЩИЙ РЫНОК · LIVE';
     $('aurumSmStatus').className='badge green';
     renderWallet();renderBook();renderTrades();renderMyOrders();
+    await loadPriceChart(c);
   }
   function renderWallet(){
     if(!user){
@@ -246,6 +295,17 @@
     }catch(error){notify('Не удалось отменить заявку',error.message||'Ошибка торгового сервера.','error');}
   }
   function onClick(event){
+    const chartButton=event.target.closest('[data-shared-chart]');
+    if(chartButton){
+      selectedCoinId=chartButton.dataset.sharedChart;
+      $('aurumSmCoin').value=selectedCoinId;
+      syncPrice(true);
+      refreshData();
+      $('aurumSharedChartCard').scrollIntoView({behavior:'smooth',block:'center'});
+      return;
+    }
+    const rangeButton=event.target.closest('[data-sm-chart-range]');
+    if(rangeButton){chartRange=rangeButton.dataset.smChartRange;document.querySelectorAll('[data-sm-chart-range]').forEach(b=>b.classList.toggle('active',b===rangeButton));loadPriceChart(selectedCoin());return;}
     const sideButton=event.target.closest('[data-sm-side]');
     if(sideButton){side=sideButton.dataset.smSide;renderSide();return;}
     const cancel=event.target.closest('[data-sm-cancel]');
