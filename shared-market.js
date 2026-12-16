@@ -134,7 +134,8 @@
       if(request!==chartRequest || selectedCoinId!==coin.id)return;
       if(result.error)throw result.error;
       const rows=(result.data||[]).map(row=>({price:Number(row.price),time:row.recorded_at})).filter(row=>Number.isFinite(row.price)&&row.price>0);
-      if(!rows.length)rows.push({price:Number(coin.price)||0.1,time:coin.created_at||new Date().toISOString()});
+      const currentQuoteFallback=!rows.length;
+      if(currentQuoteFallback)rows.push({price:Number(coin.price)||0.1,time:chartRange==='all'?(coin.created_at||new Date().toISOString()):new Date().toISOString()});
       const lastPoint=rows[rows.length-1];
       if(Math.abs(lastPoint.price-Number(coin.price))>1e-12)rows.push({price:Number(coin.price),time:new Date().toISOString()});
       if(priceChart){priceChart.destroy();priceChart=null;}
@@ -144,7 +145,7 @@
         data:{labels:rows.map(row=>new Date(row.time).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})),datasets:[{label:coin.ticker,data:rows.map(row=>row.price),borderColor:color,backgroundColor:color+'24',borderWidth:2,pointRadius:rows.length===1?3:0,pointHoverRadius:4,tension:.28,fill:true}]},
         options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>price(ctx.parsed.y)+' · '+coin.ticker}}},scales:{x:{grid:{display:false},ticks:{color:'rgba(255,255,255,.42)',maxTicksLimit:6,maxRotation:0}},y:{grid:{color:'rgba(255,255,255,.07)'},ticks:{color:'rgba(255,255,255,.5)',callback:value=>price(value)}}}}
       });
-      if(note)note.textContent=rows.length===1?'Показана стартовая цена листинга. История будет пополняться после реальных сделок.':'Точек истории: '+rows.length+' · данные по исполненным сделкам.';
+      if(note)note.textContent=currentQuoteFallback?(chartRange==='all'?'Показана стартовая цена листинга. История будет пополняться после реальных сделок.':'За выбранный период сделок не было. Показана текущая цена.'):(rows.length===1?'Показана стартовая цена листинга. История будет пополняться после реальных сделок.':'Точек истории: '+rows.length+' · данные по исполненным сделкам.');
       document.querySelectorAll('[data-sm-chart-range]').forEach(button=>button.classList.toggle('active',button.dataset.smChartRange===chartRange));
     }catch(error){
       if(request===chartRequest && note)note.textContent='Не удалось загрузить график: '+(error.message||'ошибка запроса');
