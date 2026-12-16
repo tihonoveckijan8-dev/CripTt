@@ -135,9 +135,13 @@
       if(result.error)throw result.error;
       const rows=(result.data||[]).map(row=>({price:Number(row.price),time:row.recorded_at})).filter(row=>Number.isFinite(row.price)&&row.price>0);
       const currentQuoteFallback=!rows.length;
-      if(currentQuoteFallback)rows.push({price:Number(coin.price)||0.1,time:chartRange==='all'?(coin.created_at||new Date().toISOString()):new Date().toISOString()});
+      if(currentQuoteFallback){
+        const start=chartRange==='all'?(coin.created_at||new Date(Date.now()-3600000).toISOString()):new Date(Date.now()-(ranges[chartRange]||3600000)).toISOString();
+        rows.push({price:Number(coin.price)||0.1,time:start});
+      }
       const lastPoint=rows[rows.length-1];
       if(Math.abs(lastPoint.price-Number(coin.price))>1e-12)rows.push({price:Number(coin.price),time:new Date().toISOString()});
+      if(rows.length===1)rows.push({price:rows[0].price,time:new Date().toISOString()});
       if(priceChart){priceChart.destroy();priceChart=null;}
       const color=/^#[0-9A-Fa-f]{6}$/.test(coin.color||'')?coin.color:'#F5C542';
       priceChart=new Chart(canvas.getContext('2d'),{
