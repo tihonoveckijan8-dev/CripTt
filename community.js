@@ -250,6 +250,8 @@
       const history=communitySparkHistory.get(c.id)||[];
       const points=history.slice(-48).map(row=>({price:Number(row.price),time:row.recorded_at})).filter(row=>Number.isFinite(row.price)&&row.price>0);
       if(!points.length) points.push({price:Number(c.price)||0.1,time:c.created_at||new Date().toISOString()});
+      // WHY: a flat line makes a new token's unchanged listing price visible as a chart before its first trade.
+      if(points.length===1) points.push({price:points[0].price,time:new Date().toISOString()});
       const last=points[points.length-1];
       if(Math.abs(last.price-Number(c.price))>1e-12) points.push({price:Number(c.price)||0.1,time:new Date().toISOString()});
       const color=/^#[0-9A-Fa-f]{6}$/.test(c.color||'')?c.color:'#F5C542';
