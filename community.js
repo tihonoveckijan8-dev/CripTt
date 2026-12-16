@@ -10,6 +10,10 @@
   const GLYPHS = { coin:'◉', diamond:'◆', rocket:'➤', star:'✦', flame:'♨', bolt:'ϟ' };
   const COLORS = ['#F5C542','#2BD9A2','#7B8CF5','#FF7A9C','#FF8A4C','#B99CFF','#47D7EA'];
   let user = null, profile = null, busy = false, channel = null, coins = [], announcedUserId = null;
+  // WHY: every community token gets its own visible market sparkline, including tokens owned by other players.
+  const communitySparkCharts = new Map();
+  const communitySparkHistory = new Map();
+  let communitySparkLastFetch = 0, communitySparkFetch = null;
   const $ = id => document.getElementById(id);
   const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const emailFor = name => name.toLowerCase() + '@' + DOMAIN;
@@ -236,9 +240,118 @@
     renderExchangeCoins();
   }
 
+  function renderCommunitySparklines() {
+    if(!window.Chart) return;
+    communitySparkCharts.forEach(chart=>chart.destroy());
+    communitySparkCharts.clear();
+    coins.forEach(c=>{
+      const canvas=$('community-spark-'+c.id);
+      if(!canvas) return;
+      const history=communitySparkHistory.get(c.id)||[];
+      const points=history.slice(-48).map(row=>({price:Number(row.price),time:row.recorded_at})).filter(row=>Number.isFinite(row.price)&&row.price>0);
+      if(!points.length) points.push({price:Number(c.price)||0.1,time:c.created_at||new Date().toISOString()});
+      const last=points[points.length-1];
+      if(Math.abs(last.price-Number(c.price))>1e-12) points.push({price:Number(c.price)||0.1,time:new Date().toISOString()});
+      const color=/^#[0-9A-Fa-f]{6}$/.test(c.color||'')?c.color:'#F5C542';
+      const chart=new Chart(canvas.getContext('2d'),{
+        type:'line',
+        data:{labels:points.map(point=>new Date(point.time).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})),datasets:[{label:c.ticker,data:points.map(point=>point.price),borderColor:color,backgroundColor:color+'20',borderWidth:2,pointRadius:points.length===1?2:0,pointHoverRadius:3,tension:.32,fill:true}]},
+        options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false},tooltip:{displayColors:false,callbacks:{label:context=>'
+    coins.forEach(c=>{
+      const change=Number(c.change_24)||0;
+      const direction=change>0?'up':change<0?'down':'flat';
+      const price=Number(c.price)||0;
+      const owner=user&&user.id===c.owner_id;
+      const card=document.createElement('div');
+      card.className='coin-card community-market-card';
+      card.dataset.communityExchangeCoin=c.id;
+      card.style.setProperty('--c',c.color||'#F5C542');
+      card.innerHTML=
+        '<div class="coin-card-head"><div class="coin-id"><div class="asset-avatar sm" style="--c:'+esc(c.color||'#F5C542')+'"><span style="font-size:19px;color:var(--text)">'+(GLYPHS[c.glyph]||'◉')+'</span></div><div class="coin-id-text"><div class="coin-title">'+esc(c.name)+'</div><span class="ticker-pill">'+esc(c.ticker)+'</span></div></div><span class="change '+direction+'">'+(change>=0?'+':'')+change.toFixed(2)+'%</span></div>'+
+        '<div class="coin-card-price">'+price.toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:8})+'</div>'+
+        '<div class="spark-wrap" aria-label="График '+esc(c.name)+'"><canvas id="community-spark-'+esc(c.id)+'" role="img" aria-label="История цены '+esc(c.ticker)+'"></canvas></div>'+
+        '<div class="coin-card-bottom"><span class="volume-label">создатель · '+esc(c.owner_name||'Игрок AURUM')+'</span><span class="volume-label">общий рынок</span></div>'+
+        '<div class="coin-card-actions">'+(owner?'<span class="badge gold">ВАША</span>':'<span class="badge green">СООБЩЕСТВО</span>')+
+        '<button class="btn btn-ghost btn-xs" type="button" data-shared-chart="'+esc(c.id)+'">График</button>'+
+        (owner?'':'<button class="btn btn-green btn-xs" type="button" data-shared-trade="'+esc(c.id)+'" data-sm-request-side="buy">Купить</button>')+
+        '<button class="btn btn-red btn-xs" type="button" data-shared-trade="'+esc(c.id)+'" data-sm-request-side="sell">Продать</button></div>';
+      grid.appendChild(card);
+    });
+    const count=$('marketCount');
+    if(count) count.textContent=grid.querySelectorAll('.coin-card').length+' активов';
+    // WHY: render cached points immediately, then refresh actual shared trade history for all players' tokens.
+    renderCommunitySparklines();
+    loadCommunitySparkHistory(false);
+  }
+
+  function announceAuthChange() {
+    const id=user ? user.id : null;
+    if(id===announcedUserId)return;
+    announcedUserId=id;
+    window.dispatchEvent(new CustomEvent('aurum-auth-change',{detail:{user}}));
+  }
+
+  async function init() {
+    mount();
+    const r=await db.auth.getSession(); user=r.data.session ? r.data.session.user : null;
+    await loadProfile(); await refresh();
+    // WHY: the shared directory must recover even when a browser misses a Realtime event.
+    channel=db.channel('aurum-community-coins')
+      .on('postgres_changes',{event:'*',schema:'public',table:'aurum_coins'},refresh)
+      .subscribe((status,error)=>{
+        if(status==='SUBSCRIBED') refresh();
+        else if(error || status==='CHANNEL_ERROR' || status==='TIMED_OUT') console.warn('AURUM community realtime:',error||status);
+      });
+    announceAuthChange();
+    db.auth.onAuthStateChange((_event,session)=>{
+      user=session ? session.user : null;
+      setTimeout(async()=>{await loadProfile(); await refresh(); announceAuthChange();},0);
+    });
+    // WHY: polling and focus refresh keep player-created coins visible across accounts if realtime delivery is delayed.
+    window.addEventListener('focus',refresh);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden) refresh();});
+    setInterval(()=>{if(!document.hidden) refresh();},10000);
+    window.addEventListener('load',()=>refresh(),{once:true});
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init,{once:true}); else init();
+  window.AurumCommunity={refresh,openAccount:account,openCreateCoin:createCoinDialog,renderExchangeCoins,publishLocalCoin,db,getUser:()=>user};
+})();+Number(context.parsed.y).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:8})+' · '+c.ticker}}},scales:{x:{display:false},y:{display:false}},elements:{line:{capBezierPoints:true}}}
+      });
+      communitySparkCharts.set(c.id,chart);
+    });
+  }
+
+  async function loadCommunitySparkHistory(force) {
+    if(!coins.length || !window.Chart) return;
+    if(communitySparkFetch) return communitySparkFetch;
+    if(!force && Date.now()-communitySparkLastFetch<20000) return;
+    const snapshot=coins.map(c=>({id:c.id}));
+    communitySparkFetch=(async()=>{
+      try{
+        const ids=snapshot.map(c=>c.id);
+        const result=await db.from('aurum_price_history').select('coin_id,price,recorded_at')
+          .in('coin_id',ids).order('recorded_at',{ascending:true}).limit(2000);
+        if(result.error) throw result.error;
+        const grouped=new Map();
+        (result.data||[]).forEach(row=>{
+          if(!grouped.has(row.coin_id)) grouped.set(row.coin_id,[]);
+          grouped.get(row.coin_id).push(row);
+        });
+        snapshot.forEach(c=>communitySparkHistory.set(c.id,grouped.get(c.id)||[]));
+        communitySparkLastFetch=Date.now();
+        renderCommunitySparklines();
+      }catch(error){
+        console.warn('AURUM community coin charts:',error.message||error);
+      }finally{communitySparkFetch=null;}
+    })();
+    return communitySparkFetch;
+  }
+
   function renderExchangeCoins() {
     const grid=$('marketGrid');
     if(!grid) return;
+    communitySparkCharts.forEach(chart=>chart.destroy());
+    communitySparkCharts.clear();
     grid.querySelectorAll('[data-community-exchange-coin]').forEach(node=>node.remove());
     if(!coins.length) return;
     coins.forEach(c=>{
