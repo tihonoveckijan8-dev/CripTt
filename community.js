@@ -274,12 +274,23 @@
     mount();
     const r=await db.auth.getSession(); user=r.data.session ? r.data.session.user : null;
     await loadProfile(); await refresh();
-    channel=db.channel('aurum-community-coins').on('postgres_changes',{event:'*',schema:'public',table:'aurum_coins'},refresh).subscribe();
+    // WHY: the shared directory must recover even when a browser misses a Realtime event.
+    channel=db.channel('aurum-community-coins')
+      .on('postgres_changes',{event:'*',schema:'public',table:'aurum_coins'},refresh)
+      .subscribe((status,error)=>{
+        if(status==='SUBSCRIBED') refresh();
+        else if(error || status==='CHANNEL_ERROR' || status==='TIMED_OUT') console.warn('AURUM community realtime:',error||status);
+      });
     announceAuthChange();
     db.auth.onAuthStateChange((_event,session)=>{
       user=session ? session.user : null;
       setTimeout(async()=>{await loadProfile(); await refresh(); announceAuthChange();},0);
     });
+    // WHY: polling and focus refresh keep player-created coins visible across accounts if realtime delivery is delayed.
+    window.addEventListener('focus',refresh);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden) refresh();});
+    setInterval(()=>{if(!document.hidden) refresh();},10000);
+    window.addEventListener('load',()=>refresh(),{once:true});
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init,{once:true}); else init();
   window.AurumCommunity={refresh,openAccount:account,openCreateCoin:createCoinDialog,renderExchangeCoins,publishLocalCoin,db,getUser:()=>user};
