@@ -626,3 +626,34 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[t
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
 }
+
+
+/* WHY: all exchange assets share one wide card and the same always-visible buy/sell controls. */
+.workspace-main .market-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+.workspace-main .market-grid .coin-card{
+  display:flex;flex-direction:column;gap:10px;min-width:0;
+  padding:15px 16px;border:1px solid #5A5948;border-radius:10px;
+  background:#171916;box-shadow:none;
+}
+.workspace-main .market-grid .coin-card-head{align-items:flex-start;margin:0}
+.workspace-main .market-grid .coin-id{min-width:0;align-items:center;gap:10px}
+.workspace-main .market-grid .asset-avatar{flex:0 0 38px;width:38px;height:38px;border-radius:9px}
+.workspace-main .market-grid .coin-title{font-size:13px;font-weight:700;line-height:1.25}
+.workspace-main .market-grid .ticker-pill{margin-top:4px;font-size:9px}
+.workspace-main .market-grid .change{flex:0 0 auto;padding:5px 7px;border-radius:6px;background:rgba(125,65,65,.15);font-size:10px}
+.workspace-main .market-grid .change.up{background:rgba(77,130,91,.14)}
+.workspace-main .market-grid .coin-card-price{margin:0;color:#F4F1E9;font-family:var(--font-mono);font-size:19px;font-weight:550;letter-spacing:-.025em}
+.workspace-main .market-grid .spark-wrap{display:none}
+.workspace-main .market-grid .coin-card-bottom{display:flex;justify-content:space-between;gap:10px;margin:0;padding:7px 0 0;border-top:1px solid #30342B}
+.workspace-main .market-grid .volume-label{font-size:8px;color:#929489}
+.workspace-main .market-grid .coin-card-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:0}
+.workspace-main .market-grid .coin-card-actions .btn{display:flex;justify-content:center;align-items:center;gap:6px;min-height:38px;border-radius:7px;font-size:10px;font-weight:700}
+.workspace-main .market-grid .coin-card-actions .btn-green{background:#91B49A;color:#172019;border:1px solid #91B49A}
+.workspace-main .market-grid .coin-card-actions .btn-red{background:#302321;color:#D8A09A;border:1px solid #59403B}
+.workspace-main .market-grid .coin-card-actions .btn-green:hover{background:#A2C5AA}
+.workspace-main .market-grid .coin-card-actions .btn-red:hover{background:#3A2926}
+@media(max-width:600px){
+  .workspace-main .market-grid .coin-card{padding:13px;border-radius:9px;gap:9px}
+  .workspace-main .market-grid .coin-card-price{font-size:18px}
+  .workspace-main .market-grid .coin-card-actions .btn{min-height:42px;font-size:11px}
+}
