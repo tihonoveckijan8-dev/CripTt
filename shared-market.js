@@ -163,13 +163,41 @@
       b.classList.toggle('btn-ghost',!active);
     });
     const submit=$('aurumSmSubmit');
-    if(submit){submit.textContent=side==='buy'?'Разместить заявку на покупку':'Разместить заявку на продажу';submit.classList.toggle('btn-green',side==='buy');submit.classList.toggle('btn-red',side==='sell');}
+    const title=$('aurumSmOrderForm')&&$('aurumSmOrderForm').querySelector('.aurum-sm-card-title');
+    const priceField=$('aurumSmPrice')&&$('aurumSmPrice').parentElement;
+    const quantityField=$('aurumSmQty')&&$('aurumSmQty').parentElement;
+    if(title)title.textContent=side==='buy'?'ПОКУПКА ПО РЫНКУ':'ЛИМИТНАЯ ЗАЯВКА НА ПРОДАЖУ';
+    if(priceField)priceField.style.display=side==='buy'?'none':'';
+    if(quantityField)quantityField.style.gridColumn=side==='buy'?'1 / -1':'';
+    if(submit){
+      submit.textContent=side==='buy'?'Купить сейчас':'Разместить заявку на продажу';
+      submit.classList.toggle('btn-green',side==='buy');
+      submit.classList.toggle('btn-red',side==='sell');
+    }
     updateEstimate();
   }
   function updateEstimate(){
     const p=Number($('aurumSmPrice')&&$('aurumSmPrice').value),q=Number($('aurumSmQty')&&$('aurumSmQty').value);
+    if(side==='buy'){
+      const c=selectedCoin();
+      let remaining=q>0?q:0, estimated=0, available=0;
+      if(c&&remaining>0){
+        const asks=orders.filter(o=>o.side==='sell'&&o.status==='open'&&Number(o.remaining)>0&&(!user||o.user_id!==user.id))
+          .slice().sort((a,b)=>Number(a.limit_price)-Number(b.limit_price));
+        for(const ask of asks){
+          if(remaining<=0)break;
+          const fill=Math.min(remaining,Number(ask.remaining)||0);
+          estimated+=fill*Number(ask.limit_price);
+          available+=fill;
+          remaining-=fill;
+        }
+      }
+      $('aurumSmEstimate').textContent=q>0&&available>0?money(estimated)+(remaining>1e-8?' · доступно '+qty(available):''):q>0?'Нет продавцов':'—';
+      $('aurumSmHint').textContent='Покупка проходит сразу по лучшим доступным ценам. Неисполненный остаток отменяется автоматически; списывается только стоимость купленных монет.';
+      return;
+    }
     $('aurumSmEstimate').textContent=p>0&&q>0?money(p*q):'—';
-    $('aurumSmHint').textContent=side==='buy'?'При покупке резервируется сумма по лимитной цене. Комиссия 0,1% удерживается с продавца.':'Для продажи резервируется указанное количество монет. Комиссия продавца — 0,1%.';
+    $('aurumSmHint').textContent='Лимитная заявка на продажу. Монеты резервируются до исполнения или отмены. Комиссия продавца — 0,1%.';
   }
   async function refreshBuiltinData(){
     if(!user || !window.AurumGameBridge || !window.AurumGameBridge.isCloudReady())return;
@@ -274,21 +302,63 @@
     if(busy)return;
     if(!user){notify('Нужен аккаунт','Войдите, чтобы торговать на общем рынке.','error');return;}
     const c=selectedCoin(),p=Number($('aurumSmPrice').value),q=Number($('aurumSmQty').value);
-    if(!c||!Number.isFinite(p)||p<=0||!Number.isFinite(q)||q<=0){notify('Проверьте заявку','Цена и количество должны быть больше нуля.','error');return;}
-    busy=true;$('aurumSmSubmit').disabled=true;$('aurumSmSubmit').textContent='Отправка…';
+    if(!c||!Number.isFinite(q)||q<=0||(side==='sell'&&(!Number.isFinite(p)||p<=0))){
+      notify('Проверьте количество','Укажите корректное количество монет.','error');return;
+    }
+    busy=true;$('aurumSmSubmit').disabled=true;$('aurumSmSubmit').textContent=side==='buy'?'Покупка…':'Отправка…';
     try{
       if(window.AurumGameBridge && window.AurumGameBridge.flushBalanceSync){
         const synced=await window.AurumGameBridge.flushBalanceSync();
         if(!synced)throw new Error('Сначала дождитесь синхронизации общего баланса.');
       }
-      const r=await db.rpc('aurum_place_order',{p_coin_id:c.id,p_side:side,p_limit_price:p,p_quantity:q,p_request_id:crypto.randomUUID()});
-      if(r.error)throw r.error;
-      const d=r.data||{};
-      notify(d.status==='filled'?'Сделка исполнена':'Заявка размещена',d.status==='filled'?'Ордер исполнен полностью.':('В стакане осталось '+qty(d.remaining)+' монет.'),'success');
+      if(side==='buy'){
+        // WHY: use the current free wallet balance as the maximum execution budget, then cancel any unfilled remainder.
+        const walletResult=await db.rpc('aurum_get_wallet');
+        if(walletResult.error)throw walletResult.error;
+        const availableCash=Number(walletResult.data&&walletResult.data.cash);
+        if(!Number.isFinite(availableCash)||availableCash<=0)throw new Error('Недостаточно свободных средств для покупки.');
+        const maxPrice=Math.min(1000000000000,(availableCash/q)*(1-1e-9));
+        if(!Number.isFinite(maxPrice)||maxPrice<=0)throw new Error('Сумма покупки слишком мала.');
+        const result=await db.rpc('aurum_place_order',{
+          p_coin_id:c.id,p_side:'buy',p_limit_price:maxPrice,p_quantity:q,p_request_id:crypto.randomUUID()
+        });
+        if(result.error)throw result.error;
+        const order=result.data||{};
+        if(!order.order_id)throw new Error('Торговый сервер не вернул идентификатор сделки.');
+        const remaining=Math.max(0,Number(order.remaining)||0);
+        if(order.status!=='filled'&&remaining>1e-10){
+          let cancel=await db.rpc('aurum_cancel_order',{p_order_id:order.order_id});
+          if(cancel.error)cancel=await db.rpc('aurum_cancel_order',{p_order_id:order.order_id});
+          if(cancel.error)throw new Error('Покупка прошла не полностью, но остаток заявки не удалось автоматически отменить: '+cancel.error.message);
+        }
+        const fills=await db.from('aurum_trades').select('quantity,total').eq('buy_order_id',order.order_id).eq('buyer_id',user.id);
+        let bought=Math.max(0,q-remaining),spent=0;
+        if(!fills.error){
+          bought=(fills.data||[]).reduce((sum,row)=>sum+Number(row.quantity||0),0);
+          spent=(fills.data||[]).reduce((sum,row)=>sum+Number(row.total||0),0);
+        }else{
+          console.warn('AURUM purchase receipt:',fills.error.message);
+        }
+        if(bought>0){
+          notify('Покупка исполнена', 'Куплено '+qty(bought)+' '+c.ticker+' за '+money(spent)+'.'+(remaining>1e-10?' Неисполненный остаток отменён.':''),'success');
+        }else{
+          notify('Нет доступных продавцов','Сейчас нет предложений по цене, которую позволяет ваш баланс. Средства возвращены.','error');
+        }
+      }else{
+        const result=await db.rpc('aurum_place_order',{
+          p_coin_id:c.id,p_side:'sell',p_limit_price:p,p_quantity:q,p_request_id:crypto.randomUUID()
+        });
+        if(result.error)throw result.error;
+        const order=result.data||{};
+        notify(order.status==='filled'?'Сделка исполнена':'Заявка размещена',order.status==='filled'?'Ордер исполнен полностью.':('В стакане осталось '+qty(order.remaining)+' монет.'),'success');
+      }
       $('aurumSmQty').value='';
       await refreshData();
-    }catch(error){notify('Не удалось разместить заявку',error.message||'Ошибка торгового сервера.','error');}
-    finally{busy=false;$('aurumSmSubmit').disabled=!user;renderSide();}
+    }catch(error){
+      notify(side==='buy'?'Не удалось купить монету':'Не удалось разместить заявку',error.message||'Ошибка торгового сервера.','error');
+    }finally{
+      busy=false;$('aurumSmSubmit').disabled=!user;renderSide();
+    }
   }
   async function cancelOrder(id){
     if(!user)return;
