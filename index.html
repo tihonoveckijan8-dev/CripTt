@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#0A0E17">
+<meta name="theme-color" content="#10110F">
 <title>AURUM — симулятор криптобиржи</title>
 <meta name="description" content="AURUM — симулятор криптобиржи: торгуйте, запускайте свою монету, стройте холдинг и не доводите дело до банкротства.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -11,7 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700;800&family=Unbounded:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=20261217-premium-1">
 </head>
 <body>
 <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -91,14 +91,14 @@
 
 <main class="shell">
   <nav class="tabs-nav" id="tabsNav" aria-label="Разделы игры">
-    <button class="tab-btn active" data-tab="exchange"><svg class="icon"><use href="#i-exchange"/></svg><span class="tab-label-full">Биржа</span><span class="mobile-tab-label">Биржа</span></button>
-    <button class="tab-btn" data-tab="coin"><svg class="icon"><use href="#i-coin"/></svg><span class="tab-label-full">Моя монета</span><span class="mobile-tab-label">Монета</span></button>
-    <button class="tab-btn" data-tab="upgrades"><svg class="icon"><use href="#i-upgrade"/></svg><span class="tab-label-full">Улучшения</span><span class="mobile-tab-label">Апгрейды</span></button>
-    <button class="tab-btn" data-tab="companies"><svg class="icon"><use href="#i-building"/></svg><span class="tab-label-full">Компании</span><span class="mobile-tab-label">Компании</span></button>
-    <button class="tab-btn" data-tab="employees"><svg class="icon"><use href="#i-users"/></svg><span class="tab-label-full">Сотрудники</span><span class="mobile-tab-label">Команда</span></button>
-    <button class="tab-btn" data-tab="investors"><svg class="icon"><use href="#i-briefcase"/></svg><span class="tab-label-full">Инвесторы</span><span class="mobile-tab-label">Инвесторы</span></button>
-    <button class="tab-btn" data-tab="taxes"><svg class="icon"><use href="#i-receipt"/></svg><span class="tab-label-full">Налоги</span><span class="mobile-tab-label">Налоги</span></button>
-    <button class="tab-btn" data-tab="leaderboard"><svg class="icon"><use href="#i-chart"/></svg><span class="tab-label-full">Рейтинг</span><span class="mobile-tab-label">Рейтинг</span></button>
+    <button class="tab-btn active" data-tab="exchange" aria-label="Биржа" title="Биржа"><svg class="icon"><use href="#i-exchange"/></svg><span class="tab-label-full">Биржа</span><span class="mobile-tab-label">Биржа</span></button>
+    <button class="tab-btn" data-tab="coin" aria-label="Моя монета" title="Моя монета"><svg class="icon"><use href="#i-coin"/></svg><span class="tab-label-full">Моя монета</span><span class="mobile-tab-label">Монета</span></button>
+    <button class="tab-btn" data-tab="upgrades" aria-label="Улучшения" title="Улучшения"><svg class="icon"><use href="#i-upgrade"/></svg><span class="tab-label-full">Улучшения</span><span class="mobile-tab-label">Апгрейды</span></button>
+    <button class="tab-btn" data-tab="companies" aria-label="Компании" title="Компании"><svg class="icon"><use href="#i-building"/></svg><span class="tab-label-full">Компании</span><span class="mobile-tab-label">Компании</span></button>
+    <button class="tab-btn" data-tab="employees" aria-label="Сотрудники" title="Сотрудники"><svg class="icon"><use href="#i-users"/></svg><span class="tab-label-full">Сотрудники</span><span class="mobile-tab-label">Команда</span></button>
+    <button class="tab-btn" data-tab="investors" aria-label="Инвесторы" title="Инвесторы"><svg class="icon"><use href="#i-briefcase"/></svg><span class="tab-label-full">Инвесторы</span><span class="mobile-tab-label">Инвесторы</span></button>
+    <button class="tab-btn" data-tab="taxes" aria-label="Налоги" title="Налоги"><svg class="icon"><use href="#i-receipt"/></svg><span class="tab-label-full">Налоги</span><span class="mobile-tab-label">Налоги</span></button>
+    <button class="tab-btn" data-tab="leaderboard" aria-label="Рейтинг" title="Рейтинг"><svg class="icon"><use href="#i-chart"/></svg><span class="tab-label-full">Рейтинг</span><span class="mobile-tab-label">Рейтинг</span></button>
   </nav>
 
   <section class="panel active" id="panel-exchange">
