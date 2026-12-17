@@ -12,6 +12,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <link rel="stylesheet" href="styles.css?v=20261217-premium-1">
+<link rel="stylesheet" href="aurum-layout.css?v=20261217-layout-1">
 </head>
 <body>
 <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -89,7 +90,13 @@
   </div>
 </header>
 
-<main class="shell">
+<main class="shell workspace-shell">
+  <aside class="workspace-sidebar" aria-label="Навигация AURUM">
+    <div class="workspace-sidebar-brand">
+      <span class="workspace-sidebar-mark">Æ</span>
+      <div class="workspace-sidebar-title">AURUM<br><span style="color:#85877D;font-size:8px;font-weight:600;letter-spacing:.12em">WORKSPACE</span></div>
+    </div>
+    <div class="workspace-sidebar-caption">РАЗДЕЛЫ ПЛАТФОРМЫ</div>
   <nav class="tabs-nav" id="tabsNav" aria-label="Разделы игры">
     <button class="tab-btn active" data-tab="exchange" aria-label="Биржа" title="Биржа"><svg class="icon"><use href="#i-exchange"/></svg><span class="tab-label-full">Биржа</span><span class="mobile-tab-label">Биржа</span></button>
     <button class="tab-btn" data-tab="coin" aria-label="Моя монета" title="Моя монета"><svg class="icon"><use href="#i-coin"/></svg><span class="tab-label-full">Моя монета</span><span class="mobile-tab-label">Монета</span></button>
@@ -100,6 +107,12 @@
     <button class="tab-btn" data-tab="taxes" aria-label="Налоги" title="Налоги"><svg class="icon"><use href="#i-receipt"/></svg><span class="tab-label-full">Налоги</span><span class="mobile-tab-label">Налоги</span></button>
     <button class="tab-btn" data-tab="leaderboard" aria-label="Рейтинг" title="Рейтинг"><svg class="icon"><use href="#i-chart"/></svg><span class="tab-label-full">Рейтинг</span><span class="mobile-tab-label">Рейтинг</span></button>
   </nav>
+    <div class="workspace-sidebar-footer">
+      <span class="workspace-sidebar-footer-dot"></span>
+      <div><strong>SIMULATION ENGINE</strong><small>Виртуальная экономика<br>Автосохранение прогресса</small></div>
+    </div>
+  </aside>
+  <div class="workspace-main">
 
   <section class="panel active" id="panel-exchange">
     <div class="page-head">
@@ -112,6 +125,12 @@
         <span class="badge green"><span class="live-dot"></span>ОНЛАЙН</span>
         <button class="btn btn-soft-gold" data-action="go-create-coin"><svg class="icon"><use href="#i-rocket"/></svg>Своя монета</button>
       </div>
+    </div>
+    <div class="metrics-row">
+      <div class="metric-card"><div class="metric-main"><div class="metric-label">Портфель</div><div class="metric-value" id="metricPortfolio">$0.00</div></div><div class="metric-icon green"><svg class="icon"><use href="#i-wallet"/></svg></div></div>
+      <div class="metric-card"><div class="metric-main"><div class="metric-label">P&L портфеля</div><div class="metric-value" id="metricPnl">$0.00</div></div><div class="metric-icon"><svg class="icon"><use href="#i-chart"/></svg></div></div>
+      <div class="metric-card"><div class="metric-main"><div class="metric-label">Лидер суток</div><div class="metric-value" id="metricTop">—</div></div><div class="metric-icon violet"><svg class="icon"><use href="#i-rocket"/></svg></div></div>
+      <div class="metric-card"><div class="metric-main"><div class="metric-label">Моя монета</div><div class="metric-value" id="metricOwn">не создана</div></div><div class="metric-icon blue"><svg class="icon"><use href="#i-coin"/></svg></div></div>
     </div>
     <div class="insight-strip">
       <svg class="icon"><use href="#i-info"/></svg>
@@ -133,12 +152,6 @@
         <div class="chart-footer"><span class="live-label"><span class="live-dot"></span>цены в реальном времени</span><span id="mainChartNote">шаг цены каждые 2 сек</span></div>
       </div>
       <div class="glass trade-card" id="tradePanel"></div>
-    </div>
-    <div class="metrics-row">
-      <div class="metric-card"><div class="metric-main"><div class="metric-label">Портфель</div><div class="metric-value" id="metricPortfolio">$0.00</div></div><div class="metric-icon green"><svg class="icon"><use href="#i-wallet"/></svg></div></div>
-      <div class="metric-card"><div class="metric-main"><div class="metric-label">P&L портфеля</div><div class="metric-value" id="metricPnl">$0.00</div></div><div class="metric-icon"><svg class="icon"><use href="#i-chart"/></svg></div></div>
-      <div class="metric-card"><div class="metric-main"><div class="metric-label">Лидер суток</div><div class="metric-value" id="metricTop">—</div></div><div class="metric-icon violet"><svg class="icon"><use href="#i-rocket"/></svg></div></div>
-      <div class="metric-card"><div class="metric-main"><div class="metric-label">Моя монета</div><div class="metric-value" id="metricOwn">не создана</div></div><div class="metric-icon blue"><svg class="icon"><use href="#i-coin"/></svg></div></div>
     </div>
     <div class="section-block">
       <div class="section-head">
@@ -358,6 +371,7 @@
     </div>
     <div class="glass" id="aurumLeaderboardRows" style="padding:14px 16px">Откройте раздел, чтобы загрузить рейтинг.</div>
   </section>
+  </div>
 </main>
 
 <footer class="footer">
