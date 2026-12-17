@@ -220,7 +220,7 @@
     // WHY: do not depend on the optional community-section mount; the unified market grid is the source of truth.
     const communityGrid=$('aurumCommunityGrid');
     const results=await Promise.all([
-      db.from('aurum_coins').select('id,owner_id,name,ticker,glyph,color,price,change_24,created_at').order('created_at',{ascending:false}),
+      db.from('aurum_coins').select('id,owner_id,name,ticker,glyph,color,price,change_24,traded_volume,created_at').order('created_at',{ascending:false}),
       db.from('aurum_profiles').select('user_id,username')
     ]);
     const r=results[0], p=results[1];
@@ -235,7 +235,7 @@
     if(count) count.textContent=coins.length+' токенов';
     if(communityGrid) communityGrid.innerHTML=coins.length?coins.map(c=>{
       const change=Number(c.change_24)||0, direction=change>0?'up':change<0?'down':'flat';
-      return '<article class="coin-card" style="--c:'+esc(c.color)+'" data-community-coin="'+esc(c.id)+'"><div class="coin-card-head"><div class="coin-id"><div class="asset-avatar sm" style="--c:'+esc(c.color)+'"><span style="font-size:19px;color:var(--text)">'+(GLYPHS[c.glyph]||'◉')+'</span></div><div class="coin-id-text"><div class="coin-title">'+esc(c.name)+'</div><span class="ticker-pill">'+esc(c.ticker)+'</span></div></div><span class="change '+direction+'">'+(change>=0?'+':'')+change.toFixed(2)+'%</span></div><div class="coin-card-price">'+Number(c.price).toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:6})+'</div><div class="coin-card-bottom"><span class="volume-label">создатель · '+esc(c.owner_name)+'</span><span class="volume-label">'+new Date(c.created_at).toLocaleDateString('ru-RU')+'</span></div><div class="coin-card-actions"><span class="badge green">ОБЩИЙ ЛИСТИНГ</span>'+(user&&user.id===c.owner_id?'<span class="badge gold">ВАША</span>':'')+'<button class="btn btn-ghost btn-xs" type="button" data-shared-trade="'+esc(c.id)+'">Торговать</button></div></article>';
+      return '<article class="coin-card" style="--c:'+esc(c.color)+'" data-community-coin="'+esc(c.id)+'"><div class="coin-card-head"><div class="coin-id"><div class="asset-avatar sm" style="--c:'+esc(c.color)+'"><span style="font-size:19px;color:var(--text)">'+(GLYPHS[c.glyph]||'◉')+'</span></div><div class="coin-id-text"><div class="coin-title">'+esc(c.name)+'</div><span class="ticker-pill">'+esc(c.ticker)+'</span></div></div><span class="change '+direction+'">'+(change>=0?'+':'')+change.toFixed(2)+'%</span></div><div class="coin-card-price">'+Number(c.price).toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:6})+'</div><div class="coin-card-bottom"><span class="volume-label">создатель · '+esc(c.owner_name)+'</span><span class="volume-label">'+new Date(c.created_at).toLocaleDateString('ru-RU')+'</span></div><div class="coin-card-actions"><button class="btn btn-green btn-xs" type="button" data-shared-trade="'+esc(c.id)+'" data-sm-request-side="buy">Купить</button><button class="btn btn-red btn-xs" type="button" data-shared-trade="'+esc(c.id)+'" data-sm-request-side="sell">Продать</button></div></article>';
     }).join(''):'<div class="glass" style="padding:20px;color:var(--muted);grid-column:1/-1">Пока нет пользовательских монет. Создайте первую — она появится здесь у всех игроков.</div>';
     renderExchangeCoins();
   }
@@ -316,10 +316,9 @@
         '<div class="coin-card-head"><div class="coin-id"><div class="asset-avatar sm" style="--c:'+esc(c.color||'#F5C542')+'"><span style="font-size:19px;color:var(--text)">'+(GLYPHS[c.glyph]||'◉')+'</span></div><div class="coin-id-text"><div class="coin-title">'+esc(c.name)+'</div><span class="ticker-pill">'+esc(c.ticker)+'</span></div></div><span class="change '+direction+'">'+(change>=0?'+':'')+change.toFixed(2)+'%</span></div>' +
         '<div class="coin-card-price">'+coinPrice.toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:8})+'</div>' +
         '<div class="spark-wrap" aria-label="График '+esc(c.name)+'"><canvas id="community-spark-'+esc(c.id)+'" role="img" aria-label="История цены '+esc(c.ticker)+'"></canvas></div>' +
-        '<div class="coin-card-bottom"><span class="volume-label">создатель · '+esc(c.owner_name||'Игрок AURUM')+'</span><span class="volume-label">общий рынок</span></div>' +
-        '<div class="coin-card-actions">'+(owner?'<span class="badge gold">ВАША</span>':'<span class="badge green">СООБЩЕСТВО</span>') +
-        '<button class="btn btn-ghost btn-xs" type="button" data-shared-chart="'+esc(c.id)+'">График</button>' +
-        (owner?'':'<button class="btn btn-green btn-xs" type="button" data-shared-trade="'+esc(c.id)+'" data-sm-request-side="buy">Купить</button>') +
+        '<div class="coin-card-bottom"><span class="volume-label">объём 24ч · $'+Number(c.traded_volume||0).toLocaleString('ru-RU',{maximumFractionDigits:0})+'</span><span class="volume-label">спот'+(owner?' · ваша монета':'')+'</span></div>' +
+        '<div class="coin-card-actions">' +
+        '<button class="btn btn-green btn-xs" type="button" data-shared-trade="'+esc(c.id)+'" data-sm-request-side="buy">Купить</button>' +
         '<button class="btn btn-red btn-xs" type="button" data-shared-trade="'+esc(c.id)+'" data-sm-request-side="sell">Продать</button></div>';
       grid.appendChild(card);
     });
