@@ -178,6 +178,8 @@
   }
   function updateEstimate(){
     const p=Number($('aurumSmPrice')&&$('aurumSmPrice').value),q=Number($('aurumSmQty')&&$('aurumSmQty').value);
+    const estimateLabel=$('aurumSmEstimate')&&$('aurumSmEstimate').previousElementSibling;
+    if(estimateLabel)estimateLabel.textContent=side==='buy'?'Оценка покупки':'Объём заявки';
     if(side==='buy'){
       const c=selectedCoin();
       let remaining=q>0?q:0, estimated=0, available=0;
@@ -249,6 +251,7 @@
     $('aurumSmStatus').textContent='ОБЩИЙ РЫНОК · LIVE';
     $('aurumSmStatus').className='badge green';
     renderWallet();renderBook();renderTrades();renderMyOrders();
+    updateEstimate();
     await loadPriceChart(c);
   }
   function renderWallet(){
@@ -317,7 +320,7 @@
         if(walletResult.error)throw walletResult.error;
         const availableCash=Number(walletResult.data&&walletResult.data.cash);
         if(!Number.isFinite(availableCash)||availableCash<=0)throw new Error('Недостаточно свободных средств для покупки.');
-        const maxPrice=Math.min(1000000000000,(availableCash/q)*(1-1e-9));
+        const maxPrice=Math.min(1000000000000,availableCash/q);
         if(!Number.isFinite(maxPrice)||maxPrice<=0)throw new Error('Сумма покупки слишком мала.');
         const result=await db.rpc('aurum_place_order',{
           p_coin_id:c.id,p_side:'buy',p_limit_price:maxPrice,p_quantity:q,p_request_id:crypto.randomUUID()
